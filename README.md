@@ -13,8 +13,10 @@ browser — no build step, no network requests, everything is drawn and
 synthesised in code (Canvas 2D + WebAudio).
 
 - **Mouse or WASD / arrows** — fly
-- **Shift** — boost (rings pay more at speed)
-- **Space** — brake
+- **Shift** — turbo boost (drains the turbo reserve; rings, stars,
+  thermals, near misses and drafting refill it)
+- **Space** — brake (recharges turbo faster)
+- **P / Esc** — pause · **M** — mute
 - **Enter / click** — take off, retry, next level
 
 ## The game
@@ -27,14 +29,19 @@ synthesised in code (Canvas 2D + WebAudio).
   crosswind gusts push the plane sideways and show on the wind gauge.
 - Eight rings per level, scored by centring and speed (dead-centre rings
   count as perfect); consecutive centred rings build a combo multiplier up
-  to x3. Golden stars arc between rings and magnetise in; skimming a wall
-  at speed pays a near-miss bonus. A rival courier races you to the Ember
-  Outpost runway past the last ring — beat her home for +400, land with
-  hull to spare for a hull bonus, and earn an S/A/B/C wing rank.
+  to x3. Golden stars arc between rings and magnetise in; amber thermal
+  updraft columns lift you and refill turbo; skimming a wall at speed pays
+  a near-miss bonus; tucking into the rival's slipstream drafts you faster
+  and charges turbo. A rival courier races you to the Ember Outpost runway
+  past the last ring — beat her home for +400, land with hull to spare for
+  a hull bonus, and earn an S/A/B/C wing rank (live pace grade and a
+  persistent best score track you on the HUD).
 - Full instrument HUD: altitude, speed, heading, wind gauge, compass
-  ribbon, hull/throttle bars, combo, star count, rival position and a
-  course-progress ribbon with ring ticks and the runway flag.
-- Engine, wind, ring/star chimes, near-miss whoosh and crash are all
+  ribbon, hull/turbo/throttle bars, combo, star and thermal counts, pace
+  grade, best score, rival position and a course-progress ribbon with ring
+  ticks and the runway flag. Rock spires stud the rim; spark bursts mark
+  every pickup.
+- Engine, wind, ring/star chimes, thermal/near-miss whoosh and crash are all
   WebAudio-synthesised.
 
 ## Layout

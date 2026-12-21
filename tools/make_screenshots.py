@@ -8,21 +8,22 @@ the game's own world maths (centreline, rings, fog). The game also exposes
 import math, os
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
-W, H, HORIZON, FOV = 1280, 800, int(800 * 0.45), 340
-P = dict(skyZenith=(18,8,38), skyTop=(44,22,84), skyMid=(142,46,94), skyLow=(232,106,56),
-         skyHorizon=(255,184,92), sun=(255,213,122), sunCore=(255,246,214),
-         mtnFar=(57,27,76), mtnMid=(88,37,77), mesaMid=(121,49,72), mesaNear=(148,63,49),
-         wallSun=(185,86,52), wallSunDark=(158,69,44), wallShade=(118,47,56), wallShadeDark=(99,39,52),
-         floor=(184,92,52), floorDark=(157,74,45), riverDeep=(29,93,122), river=(47,162,176),
-         riverLight=(136,228,218), riverBank=(201,122,70), runway=(42,36,52), runwayEdge=(67,56,80),
-         runwayMark=(247,234,208), beaconAmber=(255,174,56), beaconGreen=(110,255,146),
-         ring=(255,210,62), ringHit=(125,255,138), ringMiss=(255,90,90), accent=(220,53,40),
-         stripe=(255,210,62), body=(246,236,216), dark=(31,41,56), hudText=(255,236,208),
-         hudCyan=(142,242,255))
+W, H, HORIZON, FOV = 1280, 800, int(800 * 0.44), 340
+P = dict(skyZenith=(11,6,29), skyTop=(36,17,76), skyMid=(125,38,90), skyLow=(222,94,54),
+         skyHorizon=(255,190,104), sun=(255,216,126), sunCore=(255,249,230),
+         mtnFar=(51,22,74), mtnMid=(82,32,76), mesaMid=(116,45,70), mesaNear=(148,60,50),
+         wallSun=(196,91,54), wallSunDark=(166,72,45), wallSunRim=(226,136,79),
+         wallShade=(110,42,60), wallShadeDark=(88,32,51), wallShadeRim=(155,68,72),
+         floor=(186,93,54), floorDark=(156,74,45), riverDeep=(22,77,109), river=(41,147,168),
+         riverLight=(142,232,222), riverBank=(210,132,76), runway=(37,32,48), runwayEdge=(67,56,82),
+         runwayMark=(248,236,212), beaconAmber=(255,174,56), beaconGreen=(110,255,146),
+         ring=(255,210,62), ringHit=(125,255,138), ringMiss=(255,90,90), accent=(221,50,38),
+         stripe=(255,210,62), body=(247,238,220), dark=(25,34,50), hudText=(255,239,214),
+         hudCyan=(142,242,255), thermal=(255,174,74))
 
 def centre_x(z): return math.sin(z*0.0016)*22 + math.sin(z*0.00043+1.7)*14
 def half_w(z, level): return max(17, 34-level*2.2+math.sin(z*0.0021)*4)
-def wall_h(z): return 26+math.sin(z*0.0011+0.6)*7
+def wall_h(z, side=1): return 27+math.sin(z*0.0011+0.6)*7+math.sin(z*0.0033+side*1.4)*3.2
 
 def rng(seed):
     s = seed & 0xFFFFFFFF or 1
@@ -36,7 +37,7 @@ def make_rings(level):
     rand, rings = rng(1000+level*7919), []
     for i in range(8):
         z = 420 + i*260 + rand()*60
-        rings.append(dict(z=z, x=centre_x(z)+(rand()*2-1)*13, y=9+rand()*24,
+        rings.append(dict(z=z, x=centre_x(z)+(rand()*2-1)*13, y=9+rand()*22,
                           r=max(8.5, 13.5-level*0.6), state='open'))
     return rings
 
@@ -47,8 +48,8 @@ def make_stars(level, rings):
         for k in (1, 2, 3):
             t = k/4
             stars.append(dict(z=a['z']+(b['z']-a['z'])*t,
-                              x=a['x']+(b['x']-a['x'])*t+math.sin(t*math.pi)*(rand()*16-8),
-                              y=a['y']+(b['y']-a['y'])*t+math.sin(t*math.pi)*(4+rand()*6),
+                              x=a['x']+(b['x']-a['x'])*t+math.sin(t*math.pi)*(rand()*14-7),
+                              y=a['y']+(b['y']-a['y'])*t+math.sin(t*math.pi)*(3.5+rand()*4.5),
                               state='open', spin=rand()*math.pi*2))
     return stars
 
@@ -58,18 +59,34 @@ def scenery_at(z):
     items = []
     for rep in range(2):
         rand = rng(900+(base//span+rep)*31)
-        for _ in range(7):
+        for _ in range(8):
             cz = base+rep*span+rand()*span
             items.append(dict(kind='cloud', z=cz,
-                              x=centre_x(cz)+(rand()*2-1)*140,
-                              y=48+rand()*34, size=32+rand()*36, seed=rand()*10))
-        for i in range(5):
-            bz = base+rep*span+260+i*330+rand()*140
+                              x=centre_x(cz)+(rand()*2-1)*155,
+                              y=50+rand()*34, size=30+rand()*36, seed=rand()*10))
+        for i in range(6):
+            bz = base+rep*span+180+i*285+rand()*110
             side = -1 if i % 2 == 0 else 1
             items.append(dict(kind='balloon', z=bz,
-                              x=centre_x(bz)+side*(36+rand()*44),
-                              y=38+rand()*20, size=8.5+rand()*4.5, seed=rand()*10))
+                              x=centre_x(bz)+side*(30+rand()*34),
+                              y=34+rand()*19, size=8.5+rand()*4.2, seed=rand()*10))
+        for i in range(6):
+            sz = base+rep*span+140+i*290+rand()*90
+            side = 1 if i % 2 == 0 else -1
+            items.append(dict(kind='spire', z=sz, side=side,
+                              x=centre_x(sz)+side*(40+rand()*16),
+                              y=wall_h(sz, side)-2, size=10+rand()*9, seed=rand()*10))
     return items
+
+def make_thermals(level, rings):
+    rand, thermals = rng(8200+level*4211), []
+    for i in range(1, len(rings)-1, 2):
+        a, b = rings[i], rings[i+1]
+        z = (a['z']+b['z'])*0.5
+        side = -1 if i % 4 == 1 else 1
+        thermals.append(dict(z=z, x=centre_x(z)+side*(half_w(z, level)*0.36+rand()*4),
+                             r=7.5, used=False, phase=rand()*math.pi*2))
+    return thermals
 
 def runway_span(rings):
     last = rings[-1]['z'] if rings else 420+8*260
@@ -187,25 +204,26 @@ class Scene:
             z1, z0 = g['z']+d, g['z']+d-step
             c1, c0 = centre_x(z1), centre_x(z0)
             w1, w0 = half_w(z1, g['level']), half_w(z0, g['level'])
-            h1, h0 = wall_h(z1), wall_h(z0)
+            h1, h0 = wall_h(z1, 1), wall_h(z0, 1)
+            h1L, h0L = wall_h(z1, -1), wall_h(z0, -1)
             band = int(z0/step) % 2 == 0
             fog = min(0.82, d/far)
             self.poly([self.proj(c0-w0-26, 0, z0), self.proj(c0+w0+26, 0, z0),
                        self.proj(c1+w1+26, 0, z1), self.proj(c1-w1-26, 0, z1)],
                       shade(P['floor'] if band else P['floorDark'], fog))
-            self.poly([self.proj(c0-w0-26, 0, z0), self.proj(c0-w0, h0, z0),
-                       self.proj(c1-w1, h1, z1), self.proj(c1-w1-26, 0, z1)],
+            self.poly([self.proj(c0-w0-26, 0, z0), self.proj(c0-w0, h0L, z0),
+                       self.proj(c1-w1, h1L, z1), self.proj(c1-w1-26, 0, z1)],
                       shade(P['wallShade'] if band else P['wallShadeDark'], fog))
             self.poly([self.proj(c0+w0+26, 0, z0), self.proj(c1+w1+26, 0, z1),
                        self.proj(c1+w1, h1, z1), self.proj(c0+w0, h0, z0)],
                       shade(P['wallSun'] if band else P['wallSunDark'], fog))
             for f0, f1, col in [(0.38, 0.5, (70,26,34,90)), (0.68, 0.78, (255,170,110,52))]:
-                self.poly([self.proj(c0-w0-26+26*f0, h0*f0, z0), self.proj(c0-w0-26+26*f1, h0*f1, z0),
-                           self.proj(c1-w1-26+26*f1, h1*f1, z1), self.proj(c1-w1-26+26*f0, h1*f0, z1)], col)
+                self.poly([self.proj(c0-w0-26+26*f0, h0L*f0, z0), self.proj(c0-w0-26+26*f1, h0L*f1, z0),
+                           self.proj(c1-w1-26+26*f1, h1L*f1, z1), self.proj(c1-w1-26+26*f0, h1L*f0, z1)], col)
                 self.poly([self.proj(c0+w0+26-26*f0, h0*f0, z0), self.proj(c1+w1+26-26*f0, h1*f0, z1),
                            self.proj(c1+w1+26-26*f1, h1*f1, z1), self.proj(c0+w0+26-26*f1, h0*f1, z0)], col)
             for side in (-1, 1):
-                a, b = self.proj(c0+side*w0, h0, z0), self.proj(c1+side*w1, h1, z1)
+                a, b = self.proj(c0+side*w0, h0L if side < 0 else h0, z0), self.proj(c1+side*w1, h1L if side < 0 else h1, z1)
                 self.d.line([(a[0], a[1]), (b[0], b[1])], fill=(255,196,130,int(128*(1-fog))),
                             width=max(1, int(3*(1-fog))))
             span = runway_span(g['rings'])
@@ -280,6 +298,16 @@ class Scene:
                         rw = w*(0.30-abs(k-2)*0.045)*(1-layer*0.13)
                         rh = h*(0.52-layer*0.08)
                         d.ellipse([px+ox-rw, ly-rh, px+ox+rw, ly+rh], fill=col+(alpha,))
+            elif it['kind'] == 'spire':
+                wdt, hgt = it['size']*sc, it['size']*2.6*sc
+                if wdt < 4: continue
+                alpha = int(255*fog_a)
+                d.polygon([(px-wdt, py+hgt*0.4), (px-wdt*0.35, py-hgt*0.55), (px, py-hgt),
+                           (px+wdt*0.4, py-hgt*0.5), (px+wdt, py+hgt*0.4)],
+                          fill=(P['wallSunDark'] if it['side'] > 0 else P['wallShade'])+(alpha,))
+                d.polygon([(px, py-hgt), (px+wdt*0.4, py-hgt*0.5), (px+wdt*0.15, py+hgt*0.4),
+                           (px-wdt*0.1, py-hgt*0.3)],
+                          fill=(P['wallSunRim'] if it['side'] > 0 else P['wallShadeRim'])+(alpha,))
             else:
                 r = it['size']*sc
                 if r < 3: continue
@@ -296,6 +324,32 @@ class Scene:
         overlay = overlay.filter(ImageFilter.GaussianBlur(5))
         self.img.paste(Image.alpha_composite(self.img.convert('RGBA'), overlay).convert('RGB'), (0, 0))
         self.d = ImageDraw.Draw(self.img, 'RGBA')
+
+    def thermals(self):
+        g, d = self.g, self.d
+        for th in g.get('thermals', []):
+            dz = th['z']-g['z']
+            if dz < 30 or dz > 1400: continue
+            bx, by, sc = self.proj(th['x'], 0, th['z'])
+            tx, ty, _ = self.proj(th['x'], 34, th['z'])
+            rw = max(6, th['r']*sc)
+            alpha = int(255*max(0.2, min(0.95, 1.3-dz/1200))*(0.35 if th['used'] else 1))
+            d.polygon([(bx-rw, by), (tx-rw*0.45, ty), (tx+rw*0.45, ty), (bx+rw, by)],
+                      fill=(255,174,74,int(alpha*0.22)))
+            for i in range(26):
+                t = ((i/26)+42*0.22+th['phase']) % 1
+                a = th['phase']+t*9+i
+                px = bx+(tx-bx)*t+math.cos(a)*rw*(1-t*0.5)
+                py = by+(ty-by)*t
+                rr = max(1.2, rw*0.07*(1-t*0.6))
+                d.ellipse([px-rr, py-rr, px+rr, py+rr],
+                          fill=(255,190-int(t*60),110,int(alpha*0.85*(1-t))))
+            nearest = min((q for q in g.get('thermals', []) if not q['used'] and q['z'] > g['z']), key=lambda q: q['z'], default=None)
+            if not th['used'] and dz < 650 and th is nearest:
+                label = f"THERMAL {int(dz)}m"; f = font(13)
+                tw = d.textlength(label, font=f)
+                d.rounded_rectangle([tx-tw/2-8, ty-30, tx+tw/2+8, ty-10], 6, fill=(16,12,28,153))
+                d.text((tx-tw/2, ty-27), label, font=f, fill=P['thermal'])
 
     def stars(self):
         g, d = self.g, self.d
@@ -358,6 +412,21 @@ class Scene:
     def plane(self):
         g = self.g
         cx0, cy0 = W/2+g['bank']*60, H*0.74-g.get('pitch', 0)*26
+        if g.get('boosting'):
+            for fx in (-16, 16):
+                fl = 90+math.sin(42*31+fx)*26
+                for k in range(6):
+                    t = k/6
+                    wdt = 11*(1-t)
+                    col = (255,246,214) if k == 0 else (255,174,74) if k < 3 else (255,90,60)
+                    self.d.polygon([(cx0+fx-wdt, cy0+56+fl*t), (cx0+fx+wdt, cy0+56+fl*t),
+                                    (cx0+fx-g['bank']*60*t, cy0+56+fl*(t+0.2))],
+                                   fill=col+(int(230*(1-t*0.7)),))
+        if g.get('drafting'):
+            for sx in (-150, 150):
+                pts = [(cx0+sx*(1-0.28*math.sin(t*math.pi)), cy0-190+280*t) for t in
+                       (i/12 for i in range(13))]
+                self.d.line(pts, fill=(142,242,255,140), width=3)
         for i in range(16):
             t = i/16
             ex = cx0+math.sin(42*7+i*1.9)*7*t-g['bank']*90*t
@@ -416,15 +485,18 @@ class Scene:
         d.text((38, 152), f"WIND {'→' if wind['dir'] > 0 else '←'} {wind['knots']} kt"
                + (' GUST!' if wind['gusting'] else ''), font=font(17),
                fill=(255,154,90) if wind['gusting'] else P['hudCyan'])
-        self.panel(W-240, 22, 218, 168)
-        d.text((W-224, 34), f"LEVEL {g['level']} · RINGS {g['ringsHit']}/8", font=font(15), fill=P['ring'])
+        self.panel(W-240, 22, 218, 196)
+        d.text((W-224, 34), f"SEC-0{g['level']} · LV {g['level']} · RINGS {g['ringsHit']}/8", font=font(14), fill=P['ring'])
         d.text((W-224, 56), f"{g['score']:06d}", font=font(34), fill=P['hudText'])
         d.text((W-224, 98), 'SCORE', font=font(14, bold=False), fill=(255,233,196,190))
         mult = 1+min(g.get('combo', 0), 8)*0.25
         d.text((W-224, 122), f"COMBO x{mult:.2f}".rstrip('0'), font=font(20),
                fill=(125,255,138) if g.get('combo', 0) >= 2 else (255,233,196,140))
-        d.text((W-224, 150), f"★ {g.get('starsGot', 0)}/{len(g.get('stars', []))}",
+        d.text((W-224, 150), f"★ {g.get('starsGot', 0)}/{len(g.get('stars', []))}  ♨ {g.get('thermalsHit', 0)}/{len(g.get('thermals', []))}",
                font=font(20), fill=P['ring'])
+        pace = g.get('pace', ('B', (255,157,92)))
+        d.text((W-224, 186), f"PACE {pace[0]}", font=font(17), fill=pace[1])
+        d.text((W-140, 188), f"BEST {g.get('bestScore', 0):06d}", font=font(14), fill=(255,232,198,175))
         rv = g.get('rival')
         if rv:
             dz = int(rv['z']-g['z'])
@@ -436,13 +508,18 @@ class Scene:
             d.rounded_rectangle([W-268, H-58, W-268+230*frac, H-46], 6,
                                 fill=(255,154,90) if dz >= 0 else (125,255,138))
             d.text((W-268, H-38), 'beat her home: +400', font=font(12, bold=False), fill=P['hudText'])
-        self.panel(22, H-96, 262, 74)
+        self.panel(22, H-124, 262, 102)
+        turbo = g.get('turbo', 100)
         for i, (label, frac, col) in enumerate([('HULL', g['hull']/100, (125,255,138) if g['hull'] > 35 else (255,90,90)),
+                                                ('TURBO', turbo/100, (255,174,74) if g.get('boosting') else P['hudCyan'] if turbo > 25 else (255,110,90)),
                                                 ('THR ', g['throttle'], P['ring'])]):
-            y = H-80+i*32
+            y = H-112+i*32
             d.text((38, y), label, font=font(14), fill=P['hudText'])
-            d.rounded_rectangle([90, y+2, 238, y+16], 7, fill=(255,255,255,40))
-            d.rounded_rectangle([90, y+2, 90+148*min(1, frac), y+16], 7, fill=col)
+            d.rounded_rectangle([96, y+2, 238, y+16], 7, fill=(255,255,255,40))
+            d.rounded_rectangle([96, y+2, 96+142*min(1, frac), y+16], 7, fill=col)
+        if g.get('drafting') or g.get('boosting'):
+            d.text((38, H-148), '◈ DRAFTING — TURBO CHARGING' if g.get('drafting') else '▲ TURBO BOOST',
+                   font=font(15), fill=P['hudCyan'] if g.get('drafting') else (255,174,74))
         self.panel(W/2-150, 22, 300, 40)
         for dd in range(-60, 61, 15):
             val = (round(hdg/15)*15+dd) % 360
@@ -498,14 +575,16 @@ class Scene:
         self.d = ImageDraw.Draw(self.img, 'RGBA')
 
     def render(self, overlay=None):
-        self.sky(); self.mesas(); self.scenery(); self.canyon(); self.stars(); self.rings(); self.rival(); self.particles(); self.plane(); self.hud()
+        self.sky(); self.mesas(); self.scenery(); self.canyon(); self.thermals(); self.stars(); self.rings(); self.rival(); self.particles(); self.plane(); self.hud()
         if overlay: self.overlay(*overlay)
         self.vignette()
         return self.img
 
 def base(level=2):
     rings = make_rings(level)
-    return dict(level=level, sector='REDROCK GORGE', score=2450, hull=84, x=0, y=20, z=0, speed=88,
+    return dict(level=level, sector='REDROCK GORGE', score=2450, bestScore=6120, hull=84, turbo=86,
+                boosting=False, drafting=False, thermals=make_thermals(level, rings), thermalsHit=0,
+                pace=('A', (142,242,255)), x=0, y=20, z=0, speed=88,
                 throttle=0.62, bank=0, pitch=0, rings=rings, ringsHit=0, message='',
                 stars=make_stars(level, rings), starsGot=5, combo=3,
                 wind=dict(knots=12, dir=1, gusting=False),
@@ -514,43 +593,48 @@ def base(level=2):
 out = os.path.join(os.path.dirname(__file__), '..', 'screenshots')
 os.makedirs(out, exist_ok=True)
 
-g = base(); g['z'] = g['rings'][2]['z']-82; g['x'] = g['rings'][2]['x']-3
-g['y'] = g['rings'][2]['y']+1.5; g['bank'] = 0.30; g['pitch'] = 0.06
-g['speed'] = 92; g['throttle'] = 0.68
+g = base(); g['z'] = g['rings'][2]['z']-92; g['x'] = g['rings'][2]['x']-3.5
+g['y'] = g['rings'][2]['y']+1.2; g['bank'] = 0.28; g['pitch'] = 0.05
+g['speed'] = 92; g['throttle'] = 0.68; g['turbo'] = 84; g['thermalsHit'] = 1
 g['rings'][0]['state'] = g['rings'][1]['state'] = 'hit'; g['ringsHit'] = 2
-g['message'] = 'DEAD CENTRE +468  COMBO x1.75'
+g['message'] = 'DEAD CENTRE +468 · COMBO x1.75'
+g['thermals'][0]['z'] = g['z']+235; g['thermals'][0]['x'] = centre_x(g['z']+235)-30
 g['intro'] = ('REDROCK GORGE', 'LEVEL 2 — Narrowing walls · crosswind gusts active')
 g['wind'] = dict(knots=14, dir=1, gusting=False)
-g['rival'] = dict(z=g['z']+265, x=g['rings'][2]['x']+58, y=g['rings'][2]['y']+17)
+g['rival'] = dict(z=g['z']+255, x=g['rings'][2]['x']+50, y=g['rings'][2]['y']+14)
 Scene(g).render().save(os.path.join(out, '01-play.png'), optimize=True)
 
-g = base(); g['z'] = 190; g['rival'] = dict(z=90, x=centre_x(90), y=20); g['y'] = 21; g['x'] = centre_x(190)
-g['speed'] = 82; g['bank'] = 0.08
+g = base(); g['z'] = 190; g['rival'] = dict(z=380, x=centre_x(380)+12, y=24); g['y'] = 21; g['x'] = centre_x(190)
+g['speed'] = 82; g['bank'] = 0.08; g['turbo'] = 100
 Scene(g).render(('EMBER RUN', [
     'Courier the last mail run through Ember Canyon at dusk.',
-    'Thread the rings, grab the stars, beat the rival courier home.', '',
-    'Mouse or WASD / arrows — fly      SHIFT — boost      SPACE — brake',
+    'Thread the rings, ride the thermals, draft the rival, beat her home.', '',
+    'Mouse or WASD / arrows — fly   SHIFT — turbo   SPACE — brake   P — pause   M — mute',
     'Click or press ENTER to take off'], P['ring'])).save(os.path.join(out, '02-title.png'), optimize=True)
 
-g = base(); g['z'] = g['rings'][6]['z']-155; g['x'] = g['rings'][6]['x']+5
-g['y'] = 24; g['speed'] = 132; g['throttle'] = 1; g['bank'] = -0.42; g['pitch'] = 0.1; g['ringsHit'] = 6
+g = base(); g['z'] = g['rings'][6]['z']-150; g['x'] = g['rings'][6]['x']+4
+g['y'] = 22.5; g['speed'] = 134; g['throttle'] = 1; g['turbo'] = 64
+g['boosting'] = True; g['drafting'] = True; g['bank'] = -0.38; g['pitch'] = 0.08; g['ringsHit'] = 6
 for i in range(6): g['rings'][i]['state'] = 'hit'
-g['message'] = 'NEAR MISS +75'; g['combo'] = 5; g['starsGot'] = 13; g['score'] = 4680
+g['message'] = 'NEAR MISS +75 · TURBO +18%'; g['combo'] = 5; g['starsGot'] = 13; g['score'] = 4680
+g['thermalsHit'] = 2; g['pace'] = ('S', (255,210,62))
 g['wind'] = dict(knots=24, dir=1, gusting=True)
-g['rival'] = dict(z=g['z']+240, x=g['rings'][6]['x']-21, y=27)
+g['rival'] = dict(z=g['z']+150, x=g['x']-6, y=g['y']+3.5)
+g['thermals'][2]['z'] = g['z']+280; g['thermals'][2]['x'] = centre_x(g['z']+280)+16
 Scene(g).render().save(os.path.join(out, '03-boost.png'), optimize=True)
 
 g = base(); span = runway_span(g['rings'])
 g['z'] = span['startZ']-35; g['x'] = centre_x(g['z']); g['y'] = 14
-g['speed'] = 76; g['throttle'] = 0.45; g['pitch'] = -0.05; g['hull'] = 82
-g['ringsHit'] = 8; g['score'] = 6120; g['starsGot'] = 17; g['combo'] = 6
+g['speed'] = 76; g['throttle'] = 0.45; g['turbo'] = 92; g['pitch'] = -0.05; g['hull'] = 82
+g['ringsHit'] = 8; g['score'] = 6120; g['bestScore'] = 6120; g['starsGot'] = 17; g['thermalsHit'] = 2; g['combo'] = 6
+g['pace'] = ('S', (255,210,62))
 g['wind'] = dict(knots=11, dir=-1, gusting=False)
 g['rival'] = dict(z=g['z']-180, x=centre_x(g['z']-180), y=20)
 for r in g['rings']: r['state'] = 'hit'
 Scene(g).render(('DELIVERED!', [
     'S RANK — GOLD WINGS   ★★★',
-    'Score 6120   ·   Rings 8/8 (5 perfect)   ·   ★ 17   ·   Near misses 3',
-    'Hull bonus +410   ·   Beat the rival +400', '',
+    'Score 6120   ·   Rings 8/8 (5 perfect)   ·   ★ 17   ·   Thermals 2   ·   Near misses 3',
+    'Hull bonus +410   ·   Beat the rival +400   ·   Best 6120', '',
     'Press ENTER for level 3 — narrower, faster, gustier'], P['ring'])).save(os.path.join(out, '04-delivered.png'), optimize=True)
 
 for name in sorted(os.listdir(out)):

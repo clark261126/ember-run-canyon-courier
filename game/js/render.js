@@ -1,7 +1,7 @@
 // Canvas renderer: dusk sky, layered mesas, perspective canyon, rings, plane, HUD.
 import { VIEW, PALETTE } from './config.js';
 import { centreX, halfWidth, wallHeight, sceneryAt, runwaySpan } from './world.js';
-import { heading } from './state.js';
+import { heading, livePace } from './state.js';
 
 const W = VIEW.width, H = VIEW.height, HORIZON = H * VIEW.horizon;
 
@@ -134,7 +134,7 @@ function canyon(ctx, g) {
     const z1 = g.z + d, z0 = g.z + d - step;
     const c1 = centreX(z1), c0 = centreX(z0);
     const w1 = halfWidth(z1, g.level), w0 = halfWidth(z0, g.level);
-    const h1 = wallHeight(z1), h0 = wallHeight(z0);
+    const h1L = wallHeight(z1, -1), h0L = wallHeight(z0, -1), h1 = wallHeight(z1, 1), h0 = wallHeight(z0, 1);
     const band = Math.floor(z0 / step) % 2 === 0;
     const fog = Math.min(0.82, d / far);
     const mix = (hex) => shade(hex, fog);
@@ -143,22 +143,22 @@ function canyon(ctx, g) {
                project(g, c1 + w1 + 26, 0, z1), project(g, c1 - w1 - 26, 0, z1)],
          mix(band ? PALETTE.floor : PALETTE.floorDark));
     // Walls rising either side
-    poly(ctx, [project(g, c0 - w0 - 26, 0, z0), project(g, c0 - w0, h0, z0),
-               project(g, c1 - w1, h1, z1), project(g, c1 - w1 - 26, 0, z1)],
+    poly(ctx, [project(g, c0 - w0 - 26, 0, z0), project(g, c0 - w0, h0L, z0),
+               project(g, c1 - w1, h1L, z1), project(g, c1 - w1 - 26, 0, z1)],
          mix(band ? PALETTE.wallShade : PALETTE.wallShadeDark));
     poly(ctx, [project(g, c0 + w0 + 26, 0, z0), project(g, c1 + w1 + 26, 0, z1),
                project(g, c1 + w1, h1, z1), project(g, c0 + w0, h0, z0)],
          mix(band ? PALETTE.wallSun : PALETTE.wallSunDark));
     // Rock strata: two shadow bands + a sunlit rim on each wall.
     for (const [f0, f1, col] of [[0.38, 0.5, 'rgba(70,26,34,0.35)'], [0.68, 0.78, 'rgba(255,170,110,0.20)']]) {
-      poly(ctx, [project(g, c0 - w0 - 26 + 26 * f0, h0 * f0, z0), project(g, c0 - w0 - 26 + 26 * f1, h0 * f1, z0),
-                 project(g, c1 - w1 - 26 + 26 * f1, h1 * f1, z1), project(g, c1 - w1 - 26 + 26 * f0, h1 * f0, z1)], col);
+      poly(ctx, [project(g, c0 - w0 - 26 + 26 * f0, h0L * f0, z0), project(g, c0 - w0 - 26 + 26 * f1, h0L * f1, z0),
+                 project(g, c1 - w1 - 26 + 26 * f1, h1L * f1, z1), project(g, c1 - w1 - 26 + 26 * f0, h1L * f0, z1)], col);
       poly(ctx, [project(g, c0 + w0 + 26 - 26 * f0, h0 * f0, z0), project(g, c1 + w1 + 26 - 26 * f0, h1 * f0, z1),
                  project(g, c1 + w1 + 26 - 26 * f1, h1 * f1, z1), project(g, c0 + w0 + 26 - 26 * f1, h0 * f1, z0)], col);
     }
     ctx.strokeStyle = `rgba(255,196,130,${0.5 * (1 - fog)})`; ctx.lineWidth = Math.max(1, 3 * (1 - fog));
     for (const side of [-1, 1]) {
-      const a = project(g, c0 + side * w0, h0, z0), b = project(g, c1 + side * w1, h1, z1);
+      const a = project(g, c0 + side * w0, side < 0 ? h0L : h0, z0), b = project(g, c1 + side * w1, side < 0 ? h1L : h1, z1);
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
     }
     // Ember Outpost runway beyond the final ring, beacons blinking.
@@ -280,6 +280,21 @@ function scenery(ctx, g) {
           ctx.fill();
         }
       }
+    } else if (it.kind === 'spire') {
+      const wdt = it.size * p.s, hgt = it.size * 2.6 * p.s;
+      if (wdt < 4) continue;
+      ctx.save(); ctx.globalAlpha = fogA;
+      ctx.fillStyle = it.side > 0 ? PALETTE.wallSunDark : PALETTE.wallShade;
+      ctx.beginPath();
+      ctx.moveTo(p.x - wdt, p.y + hgt * 0.4); ctx.lineTo(p.x - wdt * 0.35, p.y - hgt * 0.55);
+      ctx.lineTo(p.x, p.y - hgt); ctx.lineTo(p.x + wdt * 0.4, p.y - hgt * 0.5);
+      ctx.lineTo(p.x + wdt, p.y + hgt * 0.4); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = it.side > 0 ? PALETTE.wallSunRim : PALETTE.wallShadeRim;
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y - hgt); ctx.lineTo(p.x + wdt * 0.4, p.y - hgt * 0.5);
+      ctx.lineTo(p.x + wdt * 0.15, p.y + hgt * 0.4); ctx.lineTo(p.x - wdt * 0.1, p.y - hgt * 0.3);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
     } else {
       const r = it.size * p.s;
       if (r < 3) continue;
@@ -341,6 +356,59 @@ function stars(ctx, g) {
     ctx.fillStyle = '#fff3c4';
     ctx.beginPath(); ctx.arc(0, 0, r * 0.22, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
+  }
+}
+
+// Thermal updraft columns: spiralling amber motes rising off the canyon floor.
+function thermals(ctx, g) {
+  for (const th of g.thermals || []) {
+    const dz = th.z - g.z;
+    if (dz < 30 || dz > 1400) continue;
+    const base = project(g, th.x, 0, th.z);
+    const top = project(g, th.x, 34, th.z);
+    const rw = Math.max(6, th.r * base.s);
+    ctx.save();
+    ctx.globalAlpha = Math.max(0.2, Math.min(0.95, 1.3 - dz / 1200)) * (th.used ? 0.35 : 1);
+    const grad = ctx.createLinearGradient(0, base.y, 0, top.y);
+    grad.addColorStop(0, 'rgba(255,174,74,0.30)');
+    grad.addColorStop(1, 'rgba(255,174,74,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(base.x - rw, base.y); ctx.lineTo(top.x - rw * 0.45, top.y);
+    ctx.lineTo(top.x + rw * 0.45, top.y); ctx.lineTo(base.x + rw, base.y);
+    ctx.closePath(); ctx.fill();
+    for (let i = 0; i < 26; i++) {
+      const t = ((i / 26) + g.time * 0.22 + th.phase) % 1;
+      const a = th.phase + t * 9 + i;
+      const px = base.x + (top.x - base.x) * t + Math.cos(a) * rw * (1 - t * 0.5);
+      const py = base.y + (top.y - base.y) * t;
+      ctx.fillStyle = `rgba(255,${190 - Math.round(t * 60)},110,${0.85 * (1 - t)})`;
+      ctx.beginPath(); ctx.arc(px, py, Math.max(1.2, rw * 0.07 * (1 - t * 0.6)), 0, Math.PI * 2); ctx.fill();
+    }
+    if (!th.used && dz < 650 && th === (g.thermals || []).filter((q) => !q.used && q.z > g.z).sort((a, b) => a.z - b.z)[0]) {
+      ctx.font = 'bold 13px system-ui, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(16,12,28,0.6)';
+      const label = `THERMAL ${Math.round(dz)}m`;
+      const tw = ctx.measureText(label).width;
+      ctx.beginPath(); ctx.roundRect(top.x - tw / 2 - 8, top.y - 30, tw + 16, 20, 6); ctx.fill();
+      ctx.fillStyle = PALETTE.thermal;
+      ctx.fillText(label, top.x, top.y - 19);
+      ctx.textAlign = 'left';
+    }
+    ctx.restore();
+  }
+}
+
+// Celebratory spark bursts (ring/star/thermal/near-miss feedback).
+function sparks(ctx, g) {
+  for (const sp of g.sparks || []) {
+    const a = Math.max(0, sp.life / sp.maxLife);
+    ctx.save(); ctx.globalAlpha = a;
+    ctx.strokeStyle = sp.color; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(sp.x * W, sp.y * H);
+    ctx.lineTo(sp.x * W - sp.vx * 0.05, sp.y * H - sp.vy * 0.05);
+    ctx.stroke(); ctx.restore();
   }
 }
 
@@ -415,6 +483,30 @@ function plane(ctx, g) {
   const cx = W / 2 + g.bank * 60, cy = H * 0.74 + bob - g.pitch * 26;
   const shakeX = g.shake ? (Math.random() - 0.5) * 14 * g.shake : 0;
   const shakeY = g.shake ? (Math.random() - 0.5) * 10 * g.shake : 0;
+  // Turbo afterburner flames + drafting slipstream ribbons.
+  if (g.boosting) {
+    for (const fx of [-16, 16]) {
+      const fl = 90 + Math.sin(g.time * 31 + fx) * 26;
+      const fg = ctx.createLinearGradient(cx + fx, cy + 58, cx + fx - g.bank * 60, cy + 58 + fl);
+      fg.addColorStop(0, 'rgba(255,246,214,0.95)');
+      fg.addColorStop(0.35, 'rgba(255,174,74,0.85)');
+      fg.addColorStop(1, 'rgba(255,90,60,0)');
+      ctx.fillStyle = fg;
+      ctx.beginPath();
+      ctx.moveTo(cx + fx - 11, cy + 56); ctx.lineTo(cx + fx + 11, cy + 56);
+      ctx.lineTo(cx + fx - g.bank * 60, cy + 58 + fl);
+      ctx.closePath(); ctx.fill();
+    }
+  }
+  if (g.drafting) {
+    ctx.strokeStyle = 'rgba(142,242,255,0.55)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    for (const sx of [-150, 150]) {
+      ctx.beginPath();
+      ctx.moveTo(cx + sx, cy - 190);
+      ctx.quadraticCurveTo(cx + sx * 0.72, cy - 60, cx + sx * 0.82, cy + 90);
+      ctx.stroke();
+    }
+  }
   // Exhaust trail streaming from the tail, longer at full throttle.
   for (let i = 0; i < 16; i++) {
     const t = i / 16;
@@ -515,9 +607,10 @@ function hud(ctx, g) {
   ctx.fillStyle = wind.gusting ? '#ff9a5a' : PALETTE.hudCyan;
   ctx.fillText(`WIND ${wind.dir > 0 ? '→' : '←'} ${wind.knots} kt${wind.gusting ? ' GUST!' : ''}`, 38, 162);
   // Right: score, level, rings.
-  panel(ctx, W - 240, 22, 218, 168);
+  panel(ctx, W - 240, 22, 218, 196);
   ctx.fillStyle = PALETTE.hudAccent; ctx.font = 'bold 15px system-ui, sans-serif';
-  ctx.fillText(`LEVEL ${g.level} · RINGS ${g.ringsHit}/${g.rings.length}`, W - 224, 44);
+  ctx.font = 'bold 14px system-ui, sans-serif';
+  ctx.fillText(`${g.sector?.code || ''} · LV ${g.level} · RINGS ${g.ringsHit}/${g.rings.length}`, W - 224, 44);
   ctx.font = 'bold 34px ui-monospace, monospace'; ctx.fillStyle = PALETTE.hudText;
   ctx.fillText(String(g.score).padStart(6, '0'), W - 224, 84);
   ctx.font = '14px system-ui, sans-serif'; ctx.fillStyle = 'rgba(255,233,196,0.75)';
@@ -528,7 +621,13 @@ function hud(ctx, g) {
   ctx.fillStyle = (g.combo || 0) >= 2 ? '#7dff8a' : 'rgba(255,233,196,0.55)';
   ctx.fillText(`COMBO x${mult.toFixed(2).replace(/0$/, '')}`, W - 224, 140);
   ctx.fillStyle = PALETTE.hudAccent;
-  ctx.fillText(`★ ${g.starsGot || 0}/${(g.stars || []).length}`, W - 224, 168);
+  ctx.fillText(`★ ${g.starsGot || 0}/${(g.stars || []).length}  ♨ ${g.thermalsHit || 0}/${(g.thermals || []).length}`, W - 224, 168);
+  const pace = livePace(g);
+  ctx.font = 'bold 17px ui-monospace, monospace';
+  ctx.fillStyle = pace.color;
+  ctx.fillText(`PACE ${pace.grade}`, W - 224, 196);
+  ctx.fillStyle = PALETTE.hudMuted; ctx.font = '14px ui-monospace, monospace';
+  ctx.fillText(`BEST ${String(g.bestScore || 0).padStart(6, '0')}`, W - 140, 196);
   // Rival position, bottom-right.
   if (g.rival) {
     const dz = Math.round(g.rival.z - g.z);
@@ -544,9 +643,20 @@ function hud(ctx, g) {
     ctx.fillText('beat her home: +400', W - 268, H - 30);
   }
   // Bottom-left hull + throttle bars.
-  panel(ctx, 22, H - 96, 262, 74);
-  bar(ctx, 38, H - 72, 200, 'HULL', g.hull / 100, g.hull > 35 ? '#7dff8a' : '#ff5a5a');
-  bar(ctx, 38, H - 40, 200, 'THR ', g.throttle, PALETTE.ring);
+  panel(ctx, 22, H - 124, 262, 102);
+  bar(ctx, 38, H - 100, 200, 'HULL', g.hull / 100, g.hull > 35 ? '#7dff8a' : '#ff5a5a');
+  bar(ctx, 38, H - 68, 200, 'TURBO', (g.turbo ?? 100) / 100,
+      g.boosting ? '#ffae4a' : (g.turbo ?? 100) > 25 ? PALETTE.hudCyan : PALETTE.hudAlert);
+  bar(ctx, 38, H - 36, 200, 'THR ', g.throttle, PALETTE.ring);
+  if (g.drafting || g.boosting) {
+    ctx.font = 'bold 15px system-ui, sans-serif';
+    ctx.fillStyle = g.drafting ? PALETTE.hudCyan : '#ffae4a';
+    ctx.fillText(g.drafting ? '◈ DRAFTING — TURBO CHARGING' : '▲ TURBO BOOST', 38, H - 136);
+  }
+  if (g.muted) {
+    ctx.font = 'bold 15px system-ui, sans-serif'; ctx.fillStyle = PALETTE.hudMuted;
+    ctx.fillText('♪ MUTED (M)', W - 150, H - 136);
+  }
   // Compass ribbon top-centre.
   const hdg = heading(g);
   panel(ctx, W / 2 - 150, 22, 300, 40);
@@ -635,18 +745,20 @@ export function draw(ctx, g) {
   mesas(ctx, g);
   scenery(ctx, g);
   canyon(ctx, g);
+  thermals(ctx, g);
   stars(ctx, g);
   rings(ctx, g);
   rival(ctx, g);
   particles(ctx, g);
   plane(ctx, g);
+  sparks(ctx, g);
   if (g.phase === 'title') {
     hud(ctx, g);
     overlay(ctx, 'EMBER RUN', [
       'Courier the last mail run through Ember Canyon at dusk.',
-      'Thread the rings, grab the stars, beat the rival courier home.',
+      'Thread the rings, ride the thermals, draft the rival, beat her home.',
       '',
-      'Mouse or WASD / arrows — fly      SHIFT — boost      SPACE — brake',
+      'Mouse or WASD / arrows — fly   SHIFT — turbo   SPACE — brake   P — pause   M — mute',
       'Click or press ENTER to take off',
     ], PALETTE.ring);
   } else if (g.phase === 'crashed') {
@@ -662,11 +774,18 @@ export function draw(ctx, g) {
     const rank = g.rank || { grade: 'B', title: 'BRONZE WINGS', color: '#ff9d5c', stars: 2 };
     overlay(ctx, 'DELIVERED!', [
       `${rank.grade} RANK — ${rank.title}   ${'★'.repeat(rank.stars)}${'☆'.repeat(3 - rank.stars)}`,
-      `Score ${g.score}   ·   Rings ${g.ringsHit}/${g.rings.length} (${g.perfectRings || 0} perfect)   ·   ★ ${g.starsGot || 0}   ·   Near misses ${g.nearMissCount || 0}`,
-      `Hull bonus +${g.hullBonus || 0}${g.beatRival ? `   ·   Beat the rival +${g.rivalBonus || 400}` : '   ·   Rival got home first'}`,
+      `Score ${g.score}   ·   Rings ${g.ringsHit}/${g.rings.length} (${g.perfectRings || 0} perfect)   ·   ★ ${g.starsGot || 0}   ·   Thermals ${g.thermalsHit || 0}   ·   Near misses ${g.nearMissCount || 0}`,
+      `Hull bonus +${g.hullBonus || 0}${g.beatRival ? `   ·   Beat the rival +${g.rivalBonus || 400}` : '   ·   Rival got home first'}   ·   Best ${g.bestScore || g.score}`,
       '',
       `Press ENTER for level ${g.level + 1} — narrower, faster, gustier`,
     ], rank.color);
+  } else if (g.phase === 'paused') {
+    hud(ctx, g);
+    overlay(ctx, 'PAUSED', [
+      `Score ${g.score}   ·   Rings ${g.ringsHit}/${g.rings.length}   ·   Turbo ${Math.round(g.turbo ?? 100)}%`,
+      '',
+      'Press P or ENTER to keep flying',
+    ], PALETTE.hudCyan);
   } else {
     hud(ctx, g);
   }
