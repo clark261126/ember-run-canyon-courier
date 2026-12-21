@@ -60,3 +60,10 @@ export function fanfare() {
   [523, 659, 784, 1046].forEach((f, i) =>
     setTimeout(() => tone(f, 0.5, 'triangle', 0.2), i * 130));
 }
+
+export function starChime(combo) {
+  const base = 1568 + Math.min(combo, 8) * 110;
+  tone(base, 0.22, 'triangle', 0.16);
+  tone(base * 1.5, 0.34, 'sine', 0.12);
+}
+export function nearMissWhoosh() { tone(880, 0.3, 'sine', 0.1, 220); }

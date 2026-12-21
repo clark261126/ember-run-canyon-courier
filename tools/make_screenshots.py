@@ -35,6 +35,35 @@ def make_rings(level):
                           r=max(8.5, 13.5-level*0.6), state='open'))
     return rings
 
+def make_stars(level, rings):
+    rand, stars = rng(5000+level*104729), []
+    for i in range(len(rings)-1):
+        a, b = rings[i], rings[i+1]
+        for k in (1, 2, 3):
+            t = k/4
+            stars.append(dict(z=a['z']+(b['z']-a['z'])*t,
+                              x=a['x']+(b['x']-a['x'])*t+math.sin(t*math.pi)*(rand()*16-8),
+                              y=a['y']+(b['y']-a['y'])*t+math.sin(t*math.pi)*(4+rand()*6),
+                              state='open', spin=rand()*math.pi*2))
+    return stars
+
+def scenery_at(z):
+    span = 1900
+    base = int(z//span)*span
+    items = []
+    for rep in range(2):
+        rand = rng(900+(base//span+rep)*31)
+        for _ in range(5):
+            items.append(dict(kind='cloud', z=base+rep*span+rand()*span,
+                              x=centre_x(base+rep*span)+(rand()*2-1)*115,
+                              y=48+rand()*24, size=30+rand()*34, seed=rand()*10))
+        for _ in range(3):
+            bz = base+rep*span+500+rand()*1800
+            items.append(dict(kind='balloon', z=bz,
+                              x=centre_x(bz)+(-1 if rand() < 0.5 else 1)*(44+rand()*34),
+                              y=36+rand()*16, size=9+rand()*4, seed=rand()*10))
+    return items
+
 def font(size, bold=True, serif=False):
     names = (['/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf'] if serif else
              ['/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf' if bold else
@@ -80,6 +109,21 @@ class Scene:
             col = (255,150,110,90) if i % 2 else (90,40,90,115)
             d.ellipse([cx-150+i*12, cy-13-i*2, cx+150-i*12, cy+13+i*2], fill=col)
             d.ellipse([cx-20, cy-2, cx+180, cy+18], fill=col)
+        # Lens flare ghosts + horizontal streak
+        fx, fy = W/2-sun_x, H/2-sun_y
+        for t, r, a in [(0.35, 46, 26), (0.62, 26, 36), (0.9, 64, 18), (1.25, 18, 42)]:
+            gx, gy = sun_x+fx*t, sun_y+fy*t
+            d.ellipse([gx-r, gy-r, gx+r, gy+r], fill=(255,190,120,a), outline=(255,170,150,a+24), width=2)
+        d.line([(sun_x-260, sun_y), (sun_x+260, sun_y)], fill=(255,210,150,52), width=2)
+        # Bird flocks
+        for flock in range(2):
+            bx = ((flock*640+42*(26+flock*9)-g['z']*0.12) % (W+360))-180
+            by = 96+flock*74+math.sin(42*0.7+flock*2)*10
+            for i in range(7):
+                ox, oy = (i % 4)*30-(i//4)*16, abs(i-3)*9
+                flap = math.sin(42*9+i*1.3)*6
+                d.line([(bx+ox-11, by+oy-flap), (bx+ox, by+oy+3), (bx+ox+11, by+oy-flap)],
+                       fill=(30,16,40,215), width=3)
 
     def mesas(self):
         d, g = self.d, self.g
@@ -116,11 +160,24 @@ class Scene:
             self.poly([self.proj(c0+w0+26, 0, z0), self.proj(c1+w1+26, 0, z1),
                        self.proj(c1+w1, h1, z1), self.proj(c0+w0, h0, z0)],
                       shade((160,74,48) if band else P['mesaNear'], fog))
+            for f0, f1, col in [(0.38, 0.5, (70,26,34,90)), (0.68, 0.78, (255,170,110,52))]:
+                self.poly([self.proj(c0-w0-26+26*f0, h0*f0, z0), self.proj(c0-w0-26+26*f1, h0*f1, z0),
+                           self.proj(c1-w1-26+26*f1, h1*f1, z1), self.proj(c1-w1-26+26*f0, h1*f0, z1)], col)
+                self.poly([self.proj(c0+w0+26-26*f0, h0*f0, z0), self.proj(c1+w1+26-26*f0, h1*f0, z1),
+                           self.proj(c1+w1+26-26*f1, h1*f1, z1), self.proj(c0+w0+26-26*f1, h0*f1, z0)], col)
+            for side in (-1, 1):
+                a, b = self.proj(c0+side*w0, h0, z0), self.proj(c1+side*w1, h1, z1)
+                self.d.line([(a[0], a[1]), (b[0], b[1])], fill=(255,196,130,int(128*(1-fog))),
+                            width=max(1, int(3*(1-fog))))
             r1 = c1+math.sin(z1*0.004)*w1*0.45
             r0 = c0+math.sin(z0*0.004)*w0*0.45
             self.poly([self.proj(r0-3.4, 0.15, z0), self.proj(r0+3.4, 0.15, z0),
                        self.proj(r1+3.4, 0.15, z1), self.proj(r1-3.4, 0.15, z1)],
                       shade(P['river'] if band else P['riverLight'], fog))
+            if math.sin(z0*0.11+42*3.2) > 0.25 and d < 900:
+                ga, gb = self.proj(r0-1.6, 0.22, z0), self.proj(r1+1.6, 0.22, z1)
+                self.d.line([(ga[0], ga[1]), (gb[0], gb[1])],
+                            fill=(255,225,170,int(140*(1-d/900))), width=max(1, int(90/d)))
             d -= step
 
     def rings(self):
@@ -141,6 +198,102 @@ class Scene:
                 for a in (-math.pi/2, math.pi/2):
                     mx, my = px+math.cos(a)*(r+14), py+math.sin(a)*(r+14)
                     d.polygon([(mx, my+(12 if a < 0 else -12)), (mx-10, my), (mx+10, my)], fill=color)
+
+
+    def scenery(self):
+        g = self.g
+        overlay = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+        d = ImageDraw.Draw(overlay, 'RGBA')
+        items = [it for it in scenery_at(g['z']) if 60 < it['z']-g['z'] < 2400]
+        for it in sorted(items, key=lambda i: -i['z']):
+            px, py, sc = self.proj(it['x'], it['y'], it['z'])
+            dz = it['z']-g['z']
+            fog_a = max(0.15, min(0.9, 1.35-dz/1700))
+            if it['kind'] == 'cloud':
+                w = it['size']*sc*2.3; h = w*0.42
+                if w < 8: continue
+                for layer, col in enumerate([(74,36,84), (178,84,110), (255,176,138)]):
+                    ly = py+h*(0.32-layer*0.30)
+                    alpha = int(255*fog_a*(0.24+layer*0.10))
+                    for k in range(5):
+                        ox = (k-2)*w*0.21+math.sin(it['seed']+k*2.1)*w*0.05
+                        rw = w*(0.30-abs(k-2)*0.045)*(1-layer*0.13)
+                        rh = h*(0.52-layer*0.08)
+                        d.ellipse([px+ox-rw, ly-rh, px+ox+rw, ly+rh], fill=col+(alpha,))
+            else:
+                r = it['size']*sc
+                if r < 3: continue
+                alpha = int(255*fog_a)
+                stripes = [(230,59,46), (255,210,62), (46,157,184), (244,234,216)]
+                for i in range(4):
+                    rr = r*(1-i*0.22)
+                    d.ellipse([px-rr, py-r*1.12, px+rr, py+r*1.12],
+                              fill=stripes[(i+int(it['seed'])) % 4]+(alpha,))
+                d.ellipse([px-r*0.65, py-r*0.9, px-r*0.05, py+r*0.1], fill=(255,220,180,90))
+                d.line([(px-r*0.45, py+r*0.85), (px-r*0.22, py+r*1.55)], fill=(40,24,30,alpha), width=max(1, int(r*0.05)))
+                d.line([(px+r*0.45, py+r*0.85), (px+r*0.22, py+r*1.55)], fill=(40,24,30,alpha), width=max(1, int(r*0.05)))
+                d.rectangle([px-r*0.26, py+r*1.55, px+r*0.26, py+r*1.97], fill=(122,74,40,alpha))
+        overlay = overlay.filter(ImageFilter.GaussianBlur(5))
+        self.img.paste(Image.alpha_composite(self.img.convert('RGBA'), overlay).convert('RGB'), (0, 0))
+        self.d = ImageDraw.Draw(self.img, 'RGBA')
+
+    def stars(self):
+        g, d = self.g, self.d
+        for star in sorted(g.get('stars', []), key=lambda s2: -s2['z']):
+            if star['state'] != 'open': continue
+            dz = star['z']-g['z']
+            if dz < 18 or dz > 1300: continue
+            px, py, sc = self.proj(star['x'], star['y'], star['z'])
+            r = max(3, 3.4*sc)
+            alpha = int(255*max(0.3, min(1, 1.3-dz/1100)))
+            d.ellipse([px-r*2.6, py-r*2.6, px+r*2.6, py+r*2.6], fill=(255,220,110,int(alpha*0.22)))
+            pts = []
+            for i in range(10):
+                rad = r if i % 2 == 0 else r*0.45
+                a = i/10*math.pi*2-math.pi/2+42*1.8+star['spin']
+                pts.append((px+math.cos(a)*rad, py+math.sin(a)*rad))
+            d.polygon(pts, fill=(255,210,62,alpha))
+            d.ellipse([px-r*0.22, py-r*0.22, px+r*0.22, py+r*0.22], fill=(255,243,196,alpha))
+
+    def rival(self):
+        g = self.g
+        rv = g.get('rival')
+        if not rv: return
+        dz = rv['z']-g['z']
+        if dz < 25 or dz > 1500: return
+        px, py, sc = self.proj(rv['x'], rv['y'], rv['z'])
+        s = max(0.12, sc*0.62)
+        layer = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+        d = ImageDraw.Draw(layer)
+        def T(x, y): return (px+x*s, py+y*s)
+        d.polygon([T(-92,12), T(-14,-5), T(14,-5), T(92,12), T(80,23), T(12,10), T(-12,10), T(-80,23)], fill=(31,122,140))
+        d.ellipse([T(-16,-42), T(16,42)], fill=(150,205,215))
+        d.polygon([T(-3,28), T(0,6), T(5,28), T(40,40), T(35,48), T(0,39), T(-35,48), T(-40,40)], fill=(255,210,62))
+        d.ellipse([T(-10,-35), T(10,-1)], fill=P['dark'])
+        d.ellipse([T(-36,-48), T(36,-36)], fill=(240,240,255,64))
+        layer = layer.rotate(-math.sin(rv['z']*0.004)*20, resample=Image.BICUBIC, center=(px, py))
+        self.img.paste(Image.alpha_composite(self.img.convert('RGBA'), layer).convert('RGB'), (0, 0))
+        self.d = ImageDraw.Draw(self.img, 'RGBA')
+        if dz < 700:
+            label = f"RIVAL {int(dz)}m"
+            f = font(13); tw = self.d.textlength(label, font=f)
+            ly = py-52*s-26
+            self.d.rounded_rectangle([px-tw/2-8, ly, px+tw/2+8, ly+20], 6, fill=(16,12,28,153))
+            self.d.text((px-tw/2, ly+3), label, font=f, fill=(142,242,255))
+
+    def particles(self):
+        g, d = self.g, self.d
+        n = int(max(0, (g['speed']-55))*0.55)
+        for i in range(n):
+            seed = i*137.5
+            cycle = (seed+42*(0.55+g['speed']/160)) % 1
+            a = seed*2.39996
+            r0 = 60+cycle*620
+            x = W/2+math.cos(a)*r0*1.15
+            y = H*0.52+math.sin(a)*r0*0.66
+            ln = 8+cycle*cycle*(g['speed']*0.55)
+            d.line([(x, y), (x+math.cos(a)*ln, y+math.sin(a)*ln*0.66)],
+                   fill=(255,232,205,int(255*(0.05+cycle*0.30))), width=max(1, int(1+cycle*1.6)))
 
     def plane(self):
         g = self.g
@@ -183,10 +336,26 @@ class Scene:
         for i, txt in enumerate([f"ALT {int(g['y']*38):04d} ft", f"SPD {int(g['speed']*2.1):03d} kt",
                                  f"HDG {hdg:03d}°"]):
             d.text((38, 58+i*30), txt, font=font(25), fill=P['hudText'])
-        self.panel(W-240, 22, 218, 132)
+        self.panel(W-240, 22, 218, 168)
         d.text((W-224, 34), f"LEVEL {g['level']}   RINGS {g['ringsHit']}/8", font=font(15), fill=P['ring'])
         d.text((W-224, 56), f"{g['score']:06d}", font=font(34), fill=P['hudText'])
-        d.text((W-224, 104), 'SCORE', font=font(14, bold=False), fill=(255,233,196,190))
+        d.text((W-224, 98), 'SCORE', font=font(14, bold=False), fill=(255,233,196,190))
+        mult = 1+min(g.get('combo', 0), 8)*0.25
+        d.text((W-224, 122), f"COMBO x{mult:.2f}".rstrip('0'), font=font(20),
+               fill=(125,255,138) if g.get('combo', 0) >= 2 else (255,233,196,140))
+        d.text((W-224, 150), f"★ {g.get('starsGot', 0)}/{len(g.get('stars', []))}",
+               font=font(20), fill=P['ring'])
+        rv = g.get('rival')
+        if rv:
+            dz = int(rv['z']-g['z'])
+            self.panel(W-284, H-96, 262, 74)
+            label = f"RIVAL {dz}m AHEAD" if dz >= 0 else f"RIVAL {-dz}m BEHIND"
+            d.text((W-268, H-84), label, font=font(15), fill=(142,242,255))
+            frac = max(0, min(1, 0.5-dz/1600))
+            d.rounded_rectangle([W-268, H-58, W-38, H-46], 6, fill=(255,255,255,40))
+            d.rounded_rectangle([W-268, H-58, W-268+230*frac, H-46], 6,
+                                fill=(255,154,90) if dz >= 0 else (125,255,138))
+            d.text((W-268, H-38), 'beat her home: +400', font=font(12, bold=False), fill=P['hudText'])
         self.panel(22, H-96, 262, 74)
         for i, (label, frac, col) in enumerate([('HULL', g['hull']/100, (125,255,138) if g['hull'] > 35 else (255,90,90)),
                                                 ('THR ', g['throttle'], P['ring'])]):
@@ -226,42 +395,47 @@ class Scene:
         self.d = ImageDraw.Draw(self.img, 'RGBA')
 
     def render(self, overlay=None):
-        self.sky(); self.mesas(); self.canyon(); self.rings(); self.plane(); self.hud()
+        self.sky(); self.mesas(); self.scenery(); self.canyon(); self.stars(); self.rings(); self.rival(); self.particles(); self.plane(); self.hud()
         if overlay: self.overlay(*overlay)
         self.vignette()
         return self.img
 
 def base(level=2):
+    rings = make_rings(level)
     return dict(level=level, score=2450, hull=82, x=0, y=20, z=0, speed=88,
-                throttle=0.62, bank=0, pitch=0, rings=make_rings(level), ringsHit=0, message='')
+                throttle=0.62, bank=0, pitch=0, rings=rings, ringsHit=0, message='',
+                stars=make_stars(level, rings), starsGot=5, combo=3,
+                rival=dict(z=-60, x=0, y=20))
 
 out = os.path.join(os.path.dirname(__file__), '..', 'screenshots')
 os.makedirs(out, exist_ok=True)
 
-g = base(); g['z'] = g['rings'][2]['z']-115; g['x'] = g['rings'][2]['x']-6
+g = base(); g['z'] = g['rings'][2]['z']-88; g['x'] = g['rings'][2]['x']-4
 g['y'] = g['rings'][2]['y']+2; g['bank'] = 0.35
 g['rings'][0]['state'] = g['rings'][1]['state'] = 'hit'; g['ringsHit'] = 2
-g['message'] = 'RING +312'
+g['message'] = 'DEAD CENTRE +468  COMBO x1.75'
+g['rival'] = dict(z=g['z']+175, x=g['rings'][2]['x']+33, y=g['rings'][2]['y']+9)
 Scene(g).render().save(os.path.join(out, '01-play.png'), optimize=True)
 
-g = base(); g['z'] = 240; g['y'] = 20; g['x'] = centre_x(240)
+g = base(); g['z'] = 240; g['rival'] = dict(z=90, x=0, y=20); g['y'] = 20; g['x'] = centre_x(240)
 Scene(g).render(('EMBER RUN', [
     'Courier the last mail run through Ember Canyon at dusk.',
-    'Thread every golden ring. Mind the walls. Bring her home.', '',
+    'Thread the rings, grab the stars, beat the rival courier home.', '',
     'Mouse or WASD / arrows — fly      SHIFT — boost      SPACE — brake',
     'Click or press ENTER to take off'], P['ring'])).save(os.path.join(out, '02-title.png'), optimize=True)
 
 g = base(); g['z'] = g['rings'][4]['z']-210; g['x'] = g['rings'][4]['x']+4
 g['y'] = 26; g['speed'] = 128; g['throttle'] = 1; g['bank'] = -0.5; g['ringsHit'] = 4
 for i in range(4): g['rings'][i]['state'] = 'hit'
-g['message'] = 'BOOST — rings pay more at speed'
+g['message'] = 'NEAR MISS +75'; g['combo'] = 5; g['starsGot'] = 9
+g['rival'] = dict(z=g['z']+300, x=g['rings'][4]['x']-20, y=30)
 Scene(g).render().save(os.path.join(out, '03-boost.png'), optimize=True)
 
 g = base(); g['z'] = g['rings'][7]['z']+200; g['x'] = centre_x(g['z']); g['y'] = 24
-g['ringsHit'] = 8; g['score'] = 4980
+g['ringsHit'] = 8; g['score'] = 6120; g['starsGot'] = 17; g['combo'] = 6; g['rival'] = dict(z=g['z']-180, x=centre_x(g['z']), y=22)
 for r in g['rings']: r['state'] = 'hit'
 Scene(g).render(('DELIVERED!', [
-    'Score 4980   ·   Hull bonus banked   ·   Level 2 clear',
+    'Score 6120   ·   ★ 17   ·   Best combo x2.5   ·   Level 2 clear',
     'The canyon lights come on behind you.', '',
     'Press ENTER for level 3 — narrower, faster'], P['ringHit'])).save(os.path.join(out, '04-delivered.png'), optimize=True)
 

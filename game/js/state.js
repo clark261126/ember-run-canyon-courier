@@ -1,6 +1,6 @@
 // Pure game rules — no DOM, so the course can be simulated headlessly.
 import { PLANE, COURSE } from './config.js';
-import { centreX, halfWidth, wallHeight, makeRings } from './world.js';
+import { centreX, halfWidth, wallHeight, makeRings, makeStars } from './world.js';
 
 export function newGame() {
   return {
@@ -9,6 +9,8 @@ export function newGame() {
     x: 0, y: PLANE.startY, z: 0, vx: 0, vy: 0,
     speed: 0, throttle: 0.55, bank: 0, pitch: 0,
     rings: makeRings(1), ringsHit: 0, message: '', messageT: 0,
+    stars: [], starsGot: 0, combo: 0, bestCombo: 0, nearMissT: 0,
+    rival: { z: -60, x: 0, y: 20, speed: 0, finished: false },
     shake: 0, time: 0,
   };
 }
@@ -17,6 +19,9 @@ export function startLevel(g, level) {
   g.level = level; g.phase = 'flying';
   g.x = centreX(0); g.y = PLANE.startY; g.z = 0; g.vx = 0; g.vy = 0;
   g.speed = 62 + level * 6; g.rings = makeRings(level); g.ringsHit = 0;
+  g.stars = makeStars(level, g.rings); g.starsGot = 0;
+  g.combo = 0; g.nearMissT = 0;
+  g.rival = { z: -60, x: centreX(0), y: PLANE.startY, speed: 0, finished: false };
   g.message = `LEVEL ${level} — thread ${COURSE.ringsPerLevel} rings`;
   g.messageT = 3;
 }
@@ -55,14 +60,61 @@ export function step(g, input, dt) {
     const d = Math.hypot(g.x - ring.x, g.y - ring.y);
     if (d <= ring.r) {
       ring.state = 'hit'; g.ringsHit++;
-      const bonus = Math.round(100 + (1 - d / ring.r) * 150 + g.speed);
+      // Consecutive centred rings build a combo multiplier; a sloppy
+      // (but threaded) ring keeps the run alive without growing it.
+      if (d < ring.r * 0.55) { g.combo++; g.bestCombo = Math.max(g.bestCombo, g.combo); }
+      const mult = 1 + Math.min(g.combo, 8) * 0.25;
+      const bonus = Math.round((100 + (1 - d / ring.r) * 150 + g.speed) * mult);
       g.score += bonus;
-      g.message = d < ring.r * 0.35 ? `DEAD CENTRE +${bonus}` : `RING +${bonus}`;
+      g.message = d < ring.r * 0.35
+        ? `DEAD CENTRE +${bonus}${g.combo > 1 ? `  COMBO x${mult.toFixed(2).replace(/0$/, '')}` : ''}`
+        : `RING +${bonus}`;
     } else {
-      ring.state = 'missed'; g.hull -= 6;
+      ring.state = 'missed'; g.hull -= 6; g.combo = 0;
       g.message = 'MISSED — hull stress';
     }
     g.messageT = 1.6;
+  }
+
+  // Golden stars: a magnet pulls nearby stars in; crossing one banks it.
+  for (const star of g.stars) {
+    if (star.state !== 'open') continue;
+    const dz = star.z - g.z;
+    if (dz < -30) { star.state = 'missed'; continue; }
+    const dxy = Math.hypot(g.x - star.x, g.y - star.y);
+    if (dz > 0 && dz < 110 && dxy < 20) {
+      const pull = Math.min(1, dt * 3.2) * (1 - dxy / 22);
+      star.x += (g.x - star.x) * pull;
+      star.y += (g.y - star.y) * pull;
+    }
+    if (Math.abs(dz) < 14 && dxy < 6.5) {
+      star.state = 'got'; g.starsGot++;
+      const pts = 50 + Math.min(g.combo, 8) * 10;
+      g.score += pts;
+      if (g.messageT <= 0) { g.message = `STAR +${pts}`; g.messageT = 1.1; }
+    }
+  }
+
+  // Rival courier flying the same course — beat her to the last ring.
+  const rv = g.rival;
+  if (!rv.finished) {
+    const rvTarget = (66 + g.level * 7) * (1 + Math.sin(g.time * 0.35) * 0.045);
+    rv.speed += (rvTarget - rv.speed) * Math.min(1, dt * 0.8);
+    rv.z += rv.speed * dt;
+    const next = g.rings.find((r) => r.z > rv.z) || g.rings[g.rings.length - 1];
+    rv.x += ((next.x + Math.sin(rv.z * 0.004) * 5) - rv.x) * Math.min(1, dt * 0.9);
+    rv.y += ((next.y + Math.cos(rv.z * 0.003) * 3) - rv.y) * Math.min(1, dt * 0.9);
+    if (rv.z > g.rings[g.rings.length - 1].z + 320) rv.finished = true;
+  }
+
+  // Near-miss: skimming a wall at speed pays, once every few seconds.
+  if (g.nearMissT > 0) g.nearMissT -= dt;
+  const offNow = Math.abs(g.x - centreX(g.z));
+  const hwNow = halfWidth(g.z, g.level);
+  if (g.nearMissT <= 0 && offNow > hwNow - 4.5 && offNow <= hwNow &&
+      g.y < wallHeight(g.z) && g.speed > 78) {
+    g.nearMissT = 3; g.score += 75;
+    if (g.messageT <= 0) { g.message = 'NEAR MISS +75'; g.messageT = 1.3; }
   }
 
   // Canyon walls and floor bite when you stray low and wide.
@@ -78,6 +130,7 @@ export function step(g, input, dt) {
   const last = g.rings[g.rings.length - 1];
   if (g.z > last.z + 320) {
     g.score += Math.round(g.hull) * 5;
+    if (!g.rival.finished) g.score += 400; // beat the rival home
     g.phase = 'cleared';
   }
 }

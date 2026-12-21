@@ -1,6 +1,6 @@
 // Canvas renderer: dusk sky, layered mesas, perspective canyon, rings, plane, HUD.
 import { VIEW, PALETTE } from './config.js';
-import { centreX, halfWidth, wallHeight } from './world.js';
+import { centreX, halfWidth, wallHeight, sceneryAt } from './world.js';
 import { heading } from './state.js';
 
 const W = VIEW.width, H = VIEW.height, HORIZON = H * VIEW.horizon;
@@ -44,6 +44,33 @@ function sky(ctx, g) {
     ctx.ellipse(cx, cy, 150 - i * 12, 13 + i * 2, 0, 0, Math.PI * 2);
     ctx.ellipse(cx + 80, cy + 8, 100, 10, 0, 0, Math.PI * 2);
     ctx.fill();
+  }
+  // Lens flare: ghost discs marching from the sun toward frame centre.
+  const fx = W / 2 - sunX, fy = H / 2 - sunY;
+  for (const [t, r, a] of [[0.35, 46, 0.10], [0.62, 26, 0.14], [0.9, 64, 0.07], [1.25, 18, 0.16]]) {
+    const gx = sunX + fx * t, gy = sunY + fy * t;
+    const gg = ctx.createRadialGradient(gx, gy, 2, gx, gy, r);
+    gg.addColorStop(0, `rgba(255,190,120,${a})`);
+    gg.addColorStop(0.8, `rgba(255,140,160,${a * 0.5})`);
+    gg.addColorStop(1, 'rgba(255,140,160,0)');
+    ctx.fillStyle = gg;
+    ctx.beginPath(); ctx.arc(gx, gy, r, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(255,210,150,0.20)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(sunX - 260, sunY); ctx.lineTo(sunX + 260, sunY); ctx.stroke();
+  // Bird flocks crossing the dusk, wings beating.
+  ctx.strokeStyle = 'rgba(30,16,40,0.85)'; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+  for (let flock = 0; flock < 2; flock++) {
+    const bx = ((flock * 640 + g.time * (26 + flock * 9) - g.z * 0.12) % (W + 360) + W + 360) % (W + 360) - 180;
+    const by = 96 + flock * 74 + Math.sin(g.time * 0.7 + flock * 2) * 10;
+    for (let i = 0; i < 7; i++) {
+      const ox = (i % 4) * 30 - Math.floor(i / 4) * 16, oy = Math.abs(i - 3) * 9;
+      const flap = Math.sin(g.time * 9 + i * 1.3) * 6;
+      ctx.beginPath();
+      ctx.moveTo(bx + ox - 11, by + oy - flap);
+      ctx.quadraticCurveTo(bx + ox, by + oy + 3, bx + ox + 11, by + oy - flap);
+      ctx.stroke();
+    }
   }
 }
 
@@ -93,12 +120,32 @@ function canyon(ctx, g) {
     poly(ctx, [project(g, c0 + w0 + 26, 0, z0), project(g, c1 + w1 + 26, 0, z1),
                project(g, c1 + w1, h1, z1), project(g, c0 + w0, h0, z0)],
          mix(band ? '#a04a30' : PALETTE.mesaNear));
+    // Rock strata: two shadow bands + a sunlit rim on each wall.
+    for (const [f0, f1, col] of [[0.38, 0.5, 'rgba(70,26,34,0.35)'], [0.68, 0.78, 'rgba(255,170,110,0.20)']]) {
+      poly(ctx, [project(g, c0 - w0 - 26 + 26 * f0, h0 * f0, z0), project(g, c0 - w0 - 26 + 26 * f1, h0 * f1, z0),
+                 project(g, c1 - w1 - 26 + 26 * f1, h1 * f1, z1), project(g, c1 - w1 - 26 + 26 * f0, h1 * f0, z1)], col);
+      poly(ctx, [project(g, c0 + w0 + 26 - 26 * f0, h0 * f0, z0), project(g, c1 + w1 + 26 - 26 * f0, h1 * f0, z1),
+                 project(g, c1 + w1 + 26 - 26 * f1, h1 * f1, z1), project(g, c0 + w0 + 26 - 26 * f1, h0 * f1, z0)], col);
+    }
+    ctx.strokeStyle = `rgba(255,196,130,${0.5 * (1 - fog)})`; ctx.lineWidth = Math.max(1, 3 * (1 - fog));
+    for (const side of [-1, 1]) {
+      const a = project(g, c0 + side * w0, h0, z0), b = project(g, c1 + side * w1, h1, z1);
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    }
     // River ribbon winding along the floor
     const r1 = c1 + Math.sin(z1 * 0.004) * w1 * 0.45;
     const r0 = c0 + Math.sin(z0 * 0.004) * w0 * 0.45;
     poly(ctx, [project(g, r0 - 2.1, 0.15, z0), project(g, r0 + 2.1, 0.15, z0),
                project(g, r1 + 2.1, 0.15, z1), project(g, r1 - 2.1, 0.15, z1)],
          mix(band ? PALETTE.river : PALETTE.riverLight));
+    // Sun glitter on the water: bright dashes that shimmer as you pass.
+    const glint = Math.sin(z0 * 0.11 + g.time * 3.2) > 0.25;
+    if (glint && d < 900) {
+      const ga = project(g, r0 - 1.1, 0.22, z0), gb = project(g, r1 + 1.1, 0.22, z1);
+      ctx.strokeStyle = `rgba(255,225,170,${0.55 * (1 - d / 900)})`;
+      ctx.lineWidth = Math.max(1, 90 / d);
+      ctx.beginPath(); ctx.moveTo(ga.x, ga.y); ctx.lineTo(gb.x, gb.y); ctx.stroke();
+    }
   }
 }
 
@@ -151,6 +198,160 @@ function rings(ctx, g) {
       }
     }
     ctx.restore();
+  }
+}
+
+
+// Volumetric-feel cloud billboards + striped hot-air balloons drifting
+// over the canyon rim. Drawn far-to-near between mesas and canyon.
+function scenery(ctx, g) {
+  const items = sceneryAt(g.z).filter((it) => it.z - g.z > 60 && it.z - g.z < 2400)
+    .sort((a, b) => b.z - a.z);
+  for (const it of items) {
+    const p = project(g, it.x, it.y, it.z);
+    const fogA = Math.max(0.15, Math.min(0.9, 1.35 - p.dz / 1700));
+    if (it.kind === 'cloud') {
+      const w = it.size * p.s * 2.3, h = w * 0.42;
+      if (w < 8) continue;
+      // Layered translucent puffs: dark violet base, lit pink top.
+      for (let layer = 0; layer < 3; layer++) {
+        const ly = p.y + h * (0.32 - layer * 0.30);
+        const cols = ['rgba(74,36,84,', 'rgba(178,84,110,', 'rgba(255,176,138,'];
+        ctx.fillStyle = cols[layer] + (fogA * (0.24 + layer * 0.10)) + ')';
+        for (let k = 0; k < 5; k++) {
+          const ox = (k - 2) * w * 0.21 + Math.sin(it.seed + k * 2.1) * w * 0.05;
+          const rw = w * (0.30 - Math.abs(k - 2) * 0.045) * (1 - layer * 0.13);
+          ctx.beginPath();
+          ctx.ellipse(p.x + ox, ly - Math.abs(k - 2) * -h * 0.05, rw, h * (0.52 - layer * 0.08), 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    } else {
+      const r = it.size * p.s;
+      if (r < 3) continue;
+      const bobY = Math.sin(g.time * 0.5 + it.seed) * r * 0.12;
+      ctx.save(); ctx.globalAlpha = fogA; ctx.translate(p.x, p.y + bobY);
+      // Striped envelope
+      const stripes = ['#e63b2e', '#ffd23e', '#2e9db8', '#f4ead8'];
+      for (let i = 0; i < 4; i++) {
+        ctx.fillStyle = stripes[(i + Math.floor(it.seed)) % 4];
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r * (1 - i * 0.22), r * 1.12, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(255,220,180,0.35)';
+      ctx.beginPath(); ctx.ellipse(-r * 0.35, -r * 0.4, r * 0.3, r * 0.5, -0.4, 0, Math.PI * 2); ctx.fill();
+      // Ropes + basket
+      ctx.strokeStyle = 'rgba(40,24,30,0.8)'; ctx.lineWidth = Math.max(1, r * 0.05);
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.45, r * 0.85); ctx.lineTo(-r * 0.22, r * 1.55);
+      ctx.moveTo(r * 0.45, r * 0.85); ctx.lineTo(r * 0.22, r * 1.55);
+      ctx.stroke();
+      ctx.fillStyle = '#7a4a28';
+      ctx.fillRect(-r * 0.26, r * 1.55, r * 0.52, r * 0.42);
+      ctx.restore();
+    }
+  }
+}
+
+// Golden pickup stars, spinning with a halo; magnetised ones streak.
+function stars(ctx, g) {
+  const sorted = [...(g.stars || [])].sort((a, b) => b.z - a.z);
+  for (const star of sorted) {
+    if (star.state !== 'open') continue;
+    const dz = star.z - g.z;
+    if (dz < 18 || dz > 1300) continue;
+    const p = project(g, star.x, star.y, star.z);
+    const r = Math.max(3, 3.4 * p.s);
+    const pulse = 1 + Math.sin(g.time * 5 + star.spin) * 0.16;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0.3, Math.min(1, 1.3 - dz / 1100));
+    const halo = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, r * 2.6);
+    halo.addColorStop(0, 'rgba(255,220,110,0.55)');
+    halo.addColorStop(1, 'rgba(255,220,110,0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath(); ctx.arc(p.x, p.y, r * 2.6, 0, Math.PI * 2); ctx.fill();
+    ctx.translate(p.x, p.y);
+    ctx.rotate(g.time * 1.8 + star.spin);
+    ctx.fillStyle = '#ffd23e';
+    ctx.shadowColor = '#ffbe3e'; ctx.shadowBlur = Math.min(18, r);
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const rad = (i % 2 === 0 ? r : r * 0.45) * pulse;
+      const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+      if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+    }
+    ctx.closePath(); ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#fff3c4';
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.22, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+}
+
+// The rival courier: a teal plane ahead (or astern) on the same course.
+function rival(ctx, g) {
+  const rv = g.rival;
+  if (!rv) return;
+  const dz = rv.z - g.z;
+  if (dz < 25 || dz > 1500) return;
+  const p = project(g, rv.x, rv.y, rv.z);
+  const s = Math.max(0.12, p.s * 0.62);
+  ctx.save();
+  ctx.translate(p.x, p.y + Math.sin(g.time * 2.4) * 2 * s);
+  ctx.rotate(Math.sin(rv.z * 0.004) * 0.35);
+  ctx.scale(s, s);
+  ctx.fillStyle = '#1f7a8c';
+  ctx.beginPath();
+  ctx.moveTo(-92, 12); ctx.lineTo(-14, -5); ctx.lineTo(14, -5); ctx.lineTo(92, 12);
+  ctx.lineTo(80, 23); ctx.lineTo(12, 10); ctx.lineTo(-12, 10); ctx.lineTo(-80, 23);
+  ctx.closePath(); ctx.fill();
+  const body = ctx.createLinearGradient(0, -36, 0, 36);
+  body.addColorStop(0, '#bfeef2'); body.addColorStop(1, '#5d97a3');
+  ctx.fillStyle = body;
+  ctx.beginPath(); ctx.ellipse(0, 0, 16, 42, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ffd23e';
+  ctx.beginPath();
+  ctx.moveTo(-3, 28); ctx.lineTo(0, 6); ctx.lineTo(5, 28); ctx.lineTo(40, 40);
+  ctx.lineTo(35, 48); ctx.lineTo(0, 39); ctx.lineTo(-35, 48); ctx.lineTo(-40, 40);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = PALETTE.planeDark;
+  ctx.beginPath(); ctx.ellipse(0, -18, 10, 17, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(240,240,255,0.25)';
+  ctx.beginPath(); ctx.ellipse(0, -42, 36, 6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  if (dz < 700) {
+    ctx.font = 'bold 13px system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(16,12,28,0.6)';
+    const label = `RIVAL ${Math.round(dz)}m`;
+    const tw = ctx.measureText(label).width;
+    ctx.beginPath(); ctx.roundRect(p.x - tw / 2 - 8, p.y - 52 * s - 26, tw + 16, 20, 6); ctx.fill();
+    ctx.fillStyle = '#8ef2ff';
+    ctx.fillText(label, p.x, p.y - 52 * s - 15);
+    ctx.textAlign = 'left';
+  }
+}
+
+// Wind particles streaming past, denser and longer with speed.
+function particles(ctx, g) {
+  const n = Math.round(Math.max(0, (g.speed - 55)) * 0.55);
+  if (n <= 0) return;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < n; i++) {
+    const seed = i * 137.5;
+    const cycle = ((seed + g.time * (0.55 + g.speed / 160)) % 1 + 1) % 1;
+    const a = seed * 2.39996; // golden-angle spread
+    const r0 = 60 + cycle * 620;
+    const x = W / 2 + Math.cos(a) * r0 * 1.15;
+    const y = H * 0.52 + Math.sin(a) * r0 * 0.66;
+    const len = 8 + cycle * cycle * (g.speed * 0.55);
+    ctx.strokeStyle = `rgba(255,232,205,${0.05 + cycle * 0.30})`;
+    ctx.lineWidth = 1 + cycle * 1.6;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len * 0.66);
+    ctx.stroke();
   }
 }
 
@@ -233,13 +434,34 @@ function hud(ctx, g) {
   ctx.fillText(`SPD ${String(Math.round(g.speed * 2.1)).padStart(3, '0')} kt`, 38, 106);
   ctx.fillText(`HDG ${String(Math.round(heading(g))).padStart(3, '0')}°`, 38, 130);
   // Right: score, level, rings.
-  panel(ctx, W - 240, 22, 218, 132);
+  panel(ctx, W - 240, 22, 218, 168);
   ctx.fillStyle = PALETTE.hudAccent; ctx.font = 'bold 15px system-ui, sans-serif';
   ctx.fillText(`LEVEL ${g.level}   RINGS ${g.ringsHit}/${g.rings.length}`, W - 224, 44);
   ctx.font = 'bold 34px ui-monospace, monospace'; ctx.fillStyle = PALETTE.hudText;
   ctx.fillText(String(g.score).padStart(6, '0'), W - 224, 84);
   ctx.font = '14px system-ui, sans-serif'; ctx.fillStyle = 'rgba(255,233,196,0.75)';
-  ctx.fillText('SCORE', W - 224, 118);
+  ctx.fillText('SCORE', W - 224, 112);
+  // Combo multiplier + star haul.
+  const mult = 1 + Math.min(g.combo || 0, 8) * 0.25;
+  ctx.font = 'bold 20px ui-monospace, monospace';
+  ctx.fillStyle = (g.combo || 0) >= 2 ? '#7dff8a' : 'rgba(255,233,196,0.55)';
+  ctx.fillText(`COMBO x${mult.toFixed(2).replace(/0$/, '')}`, W - 224, 140);
+  ctx.fillStyle = PALETTE.hudAccent;
+  ctx.fillText(`★ ${g.starsGot || 0}/${(g.stars || []).length}`, W - 224, 168);
+  // Rival position, bottom-right.
+  if (g.rival) {
+    const dz = Math.round(g.rival.z - g.z);
+    panel(ctx, W - 284, H - 96, 262, 74);
+    ctx.font = 'bold 15px system-ui, sans-serif'; ctx.fillStyle = '#8ef2ff';
+    ctx.fillText(g.rival.finished ? 'RIVAL — HOME ALREADY' : dz >= 0 ? `RIVAL ${dz}m AHEAD` : `RIVAL ${-dz}m BEHIND`, W - 268, H - 72);
+    const frac = Math.max(0, Math.min(1, 0.5 - dz / 1600));
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    ctx.beginPath(); ctx.roundRect(W - 268, H - 52, 230, 12, 6); ctx.fill();
+    ctx.fillStyle = dz >= 0 ? '#ff9a5a' : '#7dff8a';
+    ctx.beginPath(); ctx.roundRect(W - 268, H - 52, 230 * frac, 12, 6); ctx.fill();
+    ctx.fillStyle = PALETTE.hudText; ctx.font = '12px system-ui, sans-serif';
+    ctx.fillText('beat her home: +400', W - 268, H - 30);
+  }
   // Bottom-left hull + throttle bars.
   panel(ctx, 22, H - 96, 262, 74);
   bar(ctx, 38, H - 72, 200, 'HULL', g.hull / 100, g.hull > 35 ? '#7dff8a' : '#ff5a5a');
@@ -296,14 +518,18 @@ function overlay(ctx, title, lines, accent) {
 export function draw(ctx, g) {
   sky(ctx, g);
   mesas(ctx, g);
+  scenery(ctx, g);
   canyon(ctx, g);
+  stars(ctx, g);
   rings(ctx, g);
+  rival(ctx, g);
+  particles(ctx, g);
   plane(ctx, g);
   if (g.phase === 'title') {
     hud(ctx, g);
     overlay(ctx, 'EMBER RUN', [
       'Courier the last mail run through Ember Canyon at dusk.',
-      'Thread every golden ring. Mind the walls. Bring her home.',
+      'Thread the rings, grab the stars, beat the rival courier home.',
       '',
       'Mouse or WASD / arrows — fly      SHIFT — boost      SPACE — brake',
       'Click or press ENTER to take off',
@@ -319,7 +545,7 @@ export function draw(ctx, g) {
   } else if (g.phase === 'cleared') {
     hud(ctx, g);
     overlay(ctx, 'DELIVERED!', [
-      `Score ${g.score}   ·   Hull bonus banked   ·   Level ${g.level} clear`,
+      `Score ${g.score}   ·   ★ ${g.starsGot || 0}   ·   Best combo x${(1 + Math.min(g.bestCombo || 0, 8) * 0.25).toFixed(2).replace(/0$/, '')}   ·   Level ${g.level} clear`,
       'The canyon lights come on behind you.',
       '',
       `Press ENTER for level ${g.level + 1} — narrower, faster`,

@@ -19,14 +19,20 @@ synthesised in code (Canvas 2D + WebAudio).
 
 ## The game
 
-- Pseudo-3D canyon with an S-curve centreline, layered mesas, a river ribbon
-  and a setting sun; the corridor narrows and the pace rises each level.
-- Eight rings per level, scored by centring and speed; a miss stresses the
-  hull, wall scrapes and ground effect drain it. Hull left at the end banks
-  as bonus.
+- Pseudo-3D canyon with an S-curve centreline, layered mesas, rock strata,
+  a sun-glittering river ribbon, volumetric-feel cloud billboards, lens
+  flare, bird flocks and striped hot-air balloons; the corridor narrows
+  and the pace rises each level. Wind particles stream past with speed.
+- Eight rings per level, scored by centring and speed; consecutive centred
+  rings build a combo multiplier up to x3. Golden stars arc between rings
+  and magnetise in for bonus points; skimming a wall at speed pays a
+  near-miss bonus. A rival courier races the same course — beat her home
+  for +400. A miss stresses the hull, wall scrapes and ground effect drain
+  it. Hull left at the end banks as bonus.
 - Full instrument HUD: altitude, speed, heading, compass ribbon, hull and
-  throttle bars.
-- Engine, wind, ring chimes and crash are all WebAudio-synthesised.
+  throttle bars, combo multiplier, star count and rival position.
+- Engine, wind, ring/star chimes, near-miss whoosh and crash are all
+  WebAudio-synthesised.
 
 ## Layout
 
