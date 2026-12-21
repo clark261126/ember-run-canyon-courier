@@ -1,6 +1,6 @@
 // Canvas renderer: dusk sky, layered mesas, perspective canyon, rings, plane, HUD.
 import { VIEW, PALETTE } from './config.js';
-import { centreX, halfWidth, wallHeight, sceneryAt } from './world.js';
+import { centreX, halfWidth, wallHeight, sceneryAt, runwaySpan } from './world.js';
 import { heading } from './state.js';
 
 const W = VIEW.width, H = VIEW.height, HORIZON = H * VIEW.horizon;
@@ -14,9 +14,11 @@ function project(g, x, y, z) {
 
 function sky(ctx, g) {
   const grad = ctx.createLinearGradient(0, 0, 0, HORIZON * 1.25);
-  grad.addColorStop(0, PALETTE.skyTop);
-  grad.addColorStop(0.55, PALETTE.skyMid);
-  grad.addColorStop(1, PALETTE.skyLow);
+  grad.addColorStop(0, PALETTE.skyZenith);
+  grad.addColorStop(0.34, PALETTE.skyTop);
+  grad.addColorStop(0.62, PALETTE.skyMid);
+  grad.addColorStop(0.86, PALETTE.skyLow);
+  grad.addColorStop(1, PALETTE.skyHorizon);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, W, H);
   // Low sun with halo, drifting slowly against the course.
@@ -29,12 +31,28 @@ function sky(ctx, g) {
   ctx.fillRect(sunX - 200, sunY - 200, 400, 400);
   ctx.fillStyle = PALETTE.sun;
   ctx.beginPath(); ctx.arc(sunX, sunY, 34, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = PALETTE.sunCore;
+  ctx.beginPath(); ctx.arc(sunX, sunY, 24, 0, Math.PI * 2); ctx.fill();
+  // God rays fanning from the sun over the rim.
+  ctx.save(); ctx.translate(sunX, sunY);
+  for (let i = 0; i < 7; i++) {
+    const a = -0.5 + i * 0.34 + Math.sin(g.time * 0.05 + i) * 0.02;
+    ctx.fillStyle = `rgba(255,190,110,${0.022 + (i % 3) * 0.01})`;
+    ctx.beginPath(); ctx.moveTo(0, 0);
+    ctx.lineTo(Math.cos(a) * 900, Math.sin(a) * 900);
+    ctx.lineTo(Math.cos(a + 0.09) * 900, Math.sin(a + 0.09) * 900);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
   // Stars fading in up top, cloud bands catching the light.
   ctx.fillStyle = 'rgba(255,240,210,0.8)';
-  for (let i = 0; i < 70; i++) {
-    const sx = (i * 173.3) % W, sy = (i * 97.7) % (HORIZON * 0.55);
-    ctx.globalAlpha = 0.25 + ((i * 37) % 10) / 16;
-    ctx.fillRect(sx, sy, 2, 2);
+  for (let i = 0; i < 150; i++) {
+    const sx = (i * 173.3) % W, sy = (i * 97.7) % (HORIZON * 0.72);
+    const tw = 0.55 + 0.45 * Math.sin(g.time * 2 + i * 1.7);
+    ctx.globalAlpha = (0.12 + ((i * 37) % 10) / 15) * tw * Math.max(0, 1 - sy / (HORIZON * 0.8));
+    const sz = i % 9 === 0 ? 3 : 2;
+    ctx.fillRect(sx, sy, sz, sz);
+    if (i % 23 === 0) { ctx.fillRect(sx - 4, sy + 1, 11, 1); ctx.fillRect(sx + 1, sy - 4, 1, 11); }
   }
   ctx.globalAlpha = 1;
   for (let i = 0; i < 6; i++) {
@@ -76,8 +94,19 @@ function sky(ctx, g) {
 
 // Flat-topped mesa silhouettes in three parallax layers.
 function mesas(ctx, g) {
+  // Jagged far mountain range behind the flat-topped mesas.
+  ctx.fillStyle = PALETTE.mtnFar;
+  ctx.beginPath(); ctx.moveTo(-40, HORIZON + 2);
+  const moff = (g.z * 0.16) % 180;
+  for (let x = -40; x <= W + 180; x += 60) {
+    const i = Math.round((x + moff) / 60);
+    const peak = HORIZON - 78 - ((i * 53) % 10) * 11;
+    ctx.lineTo(x - moff + 30, peak);
+    ctx.lineTo(x - moff + 60, HORIZON - 26 - ((i * 31) % 7) * 6);
+  }
+  ctx.lineTo(W + 40, HORIZON + 2); ctx.closePath(); ctx.fill();
   const layers = [
-    { color: PALETTE.mesaFar, base: HORIZON + 4, h: 92, par: 0.35, seed: 11 },
+    { color: PALETTE.mtnMid, base: HORIZON + 4, h: 92, par: 0.35, seed: 11 },
     { color: PALETTE.mesaMid, base: HORIZON + 16, h: 66, par: 0.7, seed: 29 },
     { color: PALETTE.mesaNear, base: HORIZON + 34, h: 44, par: 1.25, seed: 47 },
   ];
@@ -116,10 +145,10 @@ function canyon(ctx, g) {
     // Walls rising either side
     poly(ctx, [project(g, c0 - w0 - 26, 0, z0), project(g, c0 - w0, h0, z0),
                project(g, c1 - w1, h1, z1), project(g, c1 - w1 - 26, 0, z1)],
-         mix(band ? PALETTE.mesaNear : '#83382a'));
+         mix(band ? PALETTE.wallShade : PALETTE.wallShadeDark));
     poly(ctx, [project(g, c0 + w0 + 26, 0, z0), project(g, c1 + w1 + 26, 0, z1),
                project(g, c1 + w1, h1, z1), project(g, c0 + w0, h0, z0)],
-         mix(band ? '#a04a30' : PALETTE.mesaNear));
+         mix(band ? PALETTE.wallSun : PALETTE.wallSunDark));
     // Rock strata: two shadow bands + a sunlit rim on each wall.
     for (const [f0, f1, col] of [[0.38, 0.5, 'rgba(70,26,34,0.35)'], [0.68, 0.78, 'rgba(255,170,110,0.20)']]) {
       poly(ctx, [project(g, c0 - w0 - 26 + 26 * f0, h0 * f0, z0), project(g, c0 - w0 - 26 + 26 * f1, h0 * f1, z0),
@@ -132,11 +161,36 @@ function canyon(ctx, g) {
       const a = project(g, c0 + side * w0, h0, z0), b = project(g, c1 + side * w1, h1, z1);
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
     }
+    // Ember Outpost runway beyond the final ring, beacons blinking.
+    const span = runwaySpan(g.rings);
+    if (z1 > span.startZ && z0 < span.endZ) {
+      const rc0 = centreX(z0), rc1 = centreX(z1);
+      poly(ctx, [project(g, rc0 - 9, 0.3, z0), project(g, rc0 + 9, 0.3, z0),
+                 project(g, rc1 + 9, 0.3, z1), project(g, rc1 - 9, 0.3, z1)], mix(PALETTE.runwayEdge));
+      poly(ctx, [project(g, rc0 - 7, 0.34, z0), project(g, rc0 + 7, 0.34, z0),
+                 project(g, rc1 + 7, 0.34, z1), project(g, rc1 - 7, 0.34, z1)], mix(PALETTE.runway));
+      if (Math.floor(z0 / 46) % 2 === 0) {
+        poly(ctx, [project(g, rc0 - 0.7, 0.38, z0), project(g, rc0 + 0.7, 0.38, z0),
+                   project(g, rc1 + 0.7, 0.38, z1), project(g, rc1 - 0.7, 0.38, z1)], mix(PALETTE.runwayMark));
+      }
+      for (const side of [-1, 1]) {
+        const bp = project(g, rc0 + side * 9.6, 1.2, z0);
+        const on = Math.sin(g.time * 4 + z0 * 0.05 + side) > 0;
+        ctx.fillStyle = on ? PALETTE.beaconGreen : PALETTE.beaconAmber;
+        ctx.beginPath(); ctx.arc(bp.x, bp.y, Math.min(6, Math.max(1.5, bp.s * 0.9)), 0, Math.PI * 2); ctx.fill();
+      }
+    }
     // River ribbon winding along the floor
     const r1 = c1 + Math.sin(z1 * 0.004) * w1 * 0.45;
     const r0 = c0 + Math.sin(z0 * 0.004) * w0 * 0.45;
-    poly(ctx, [project(g, r0 - 2.1, 0.15, z0), project(g, r0 + 2.1, 0.15, z0),
-               project(g, r1 + 2.1, 0.15, z1), project(g, r1 - 2.1, 0.15, z1)],
+    poly(ctx, [project(g, r0 - 3.6, 0.12, z0), project(g, r0 + 3.6, 0.12, z0),
+               project(g, r1 + 3.6, 0.12, z1), project(g, r1 - 3.6, 0.12, z1)],
+         mix(PALETTE.riverBank));
+    poly(ctx, [project(g, r0 - 2.6, 0.16, z0), project(g, r0 + 2.6, 0.16, z0),
+               project(g, r1 + 2.6, 0.16, z1), project(g, r1 - 2.6, 0.16, z1)],
+         mix(band ? PALETTE.riverDeep : PALETTE.river));
+    poly(ctx, [project(g, r0 - 1.2, 0.2, z0), project(g, r0 + 1.2, 0.2, z0),
+               project(g, r1 + 1.2, 0.2, z1), project(g, r1 - 1.2, 0.2, z1)],
          mix(band ? PALETTE.river : PALETTE.riverLight));
     // Sun glitter on the water: bright dashes that shimmer as you pass.
     const glint = Math.sin(z0 * 0.11 + g.time * 3.2) > 0.25;
@@ -361,6 +415,18 @@ function plane(ctx, g) {
   const cx = W / 2 + g.bank * 60, cy = H * 0.74 + bob - g.pitch * 26;
   const shakeX = g.shake ? (Math.random() - 0.5) * 14 * g.shake : 0;
   const shakeY = g.shake ? (Math.random() - 0.5) * 10 * g.shake : 0;
+  // Exhaust trail streaming from the tail, longer at full throttle.
+  for (let i = 0; i < 16; i++) {
+    const t = i / 16;
+    const ex = cx + Math.sin(g.time * 7 + i * 1.9) * 7 * t - g.bank * 90 * t;
+    const ey = cy + 62 + t * (90 + g.throttle * 130);
+    const er = 5 + t * 26;
+    const eg = ctx.createRadialGradient(ex, ey, 1, ex, ey, er);
+    eg.addColorStop(0, `rgba(255,${190 - i * 5},140,${0.20 * (1 - t)})`);
+    eg.addColorStop(1, 'rgba(200,150,160,0)');
+    ctx.fillStyle = eg;
+    ctx.beginPath(); ctx.arc(ex, ey, er, 0, Math.PI * 2); ctx.fill();
+  }
   ctx.save();
   ctx.translate(cx + shakeX, cy + shakeY);
   ctx.rotate(g.bank * 0.55);
@@ -374,6 +440,13 @@ function plane(ctx, g) {
   ctx.closePath(); ctx.fill();
   ctx.fillStyle = 'rgba(255,255,255,0.25)';
   ctx.fillRect(-128, 14, 256, 4);
+  // Gold wing stripes + roundels
+  ctx.fillStyle = PALETTE.planeStripe;
+  ctx.fillRect(-104, 8, 34, 5); ctx.fillRect(70, 8, 34, 5);
+  for (const sx of [-88, 88]) {
+    ctx.fillStyle = '#fff3d6'; ctx.beginPath(); ctx.arc(sx, 17, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = PALETTE.planeAccent; ctx.beginPath(); ctx.arc(sx, 17, 4.5, 0, Math.PI * 2); ctx.fill();
+  }
   // Fuselage
   const body = ctx.createLinearGradient(0, -46, 0, 44);
   body.addColorStop(0, '#fff6e2'); body.addColorStop(0.6, PALETTE.planeBody);
@@ -395,8 +468,12 @@ function plane(ctx, g) {
   ctx.fillStyle = PALETTE.ring;
   ctx.fillRect(-7, -12, 3, 3); ctx.fillRect(1, -12, 3, 3); ctx.fillRect(-3, -6, 3, 3);
   // Propeller blur + spinner
-  ctx.fillStyle = 'rgba(240,240,255,0.20)';
-  ctx.beginPath(); ctx.ellipse(0, -52, 44, 7, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(240,240,255,0.16)';
+  ctx.beginPath(); ctx.ellipse(0, -52, 52, 9, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,240,220,0.35)'; ctx.lineWidth = 2;
+  for (const rr of [30, 44]) {
+    ctx.beginPath(); ctx.ellipse(0, -52, rr, rr * 0.16, 0, g.time * 9 % 6.28, g.time * 9 % 6.28 + 4.2); ctx.stroke();
+  }
   ctx.fillStyle = PALETTE.planeAccent;
   ctx.beginPath(); ctx.arc(0, -52, 6, 0, Math.PI * 2); ctx.fill();
   // Wingtip lights
@@ -426,17 +503,21 @@ function panel(ctx, x, y, w, h) {
 function hud(ctx, g) {
   ctx.textBaseline = 'middle';
   // Left instrument stack: altitude, speed, heading.
-  panel(ctx, 22, 22, 218, 132);
+  panel(ctx, 22, 22, 218, 164);
   ctx.fillStyle = PALETTE.hudAccent; ctx.font = 'bold 15px system-ui, sans-serif';
   ctx.fillText('INSTRUMENTS', 38, 44);
   ctx.font = 'bold 25px ui-monospace, monospace'; ctx.fillStyle = PALETTE.hudText;
   ctx.fillText(`ALT ${String(Math.round(g.y * 38)).padStart(4, '0')} ft`, 38, 76);
   ctx.fillText(`SPD ${String(Math.round(g.speed * 2.1)).padStart(3, '0')} kt`, 38, 106);
   ctx.fillText(`HDG ${String(Math.round(heading(g))).padStart(3, '0')}°`, 38, 130);
+  const wind = g.wind || { knots: 0, dir: 1, gusting: false };
+  ctx.font = 'bold 17px ui-monospace, monospace';
+  ctx.fillStyle = wind.gusting ? '#ff9a5a' : PALETTE.hudCyan;
+  ctx.fillText(`WIND ${wind.dir > 0 ? '→' : '←'} ${wind.knots} kt${wind.gusting ? ' GUST!' : ''}`, 38, 162);
   // Right: score, level, rings.
   panel(ctx, W - 240, 22, 218, 168);
   ctx.fillStyle = PALETTE.hudAccent; ctx.font = 'bold 15px system-ui, sans-serif';
-  ctx.fillText(`LEVEL ${g.level}   RINGS ${g.ringsHit}/${g.rings.length}`, W - 224, 44);
+  ctx.fillText(`LEVEL ${g.level} · RINGS ${g.ringsHit}/${g.rings.length}`, W - 224, 44);
   ctx.font = 'bold 34px ui-monospace, monospace'; ctx.fillStyle = PALETTE.hudText;
   ctx.fillText(String(g.score).padStart(6, '0'), W - 224, 84);
   ctx.font = '14px system-ui, sans-serif'; ctx.fillStyle = 'rgba(255,233,196,0.75)';
@@ -489,6 +570,40 @@ function hud(ctx, g) {
     ctx.fillStyle = PALETTE.hudAccent;
     ctx.fillText(g.message, W / 2, 109);
     ctx.textAlign = 'left';
+  }
+  // Course progress ribbon: rings as ticks, plane + rival markers, runway flag.
+  const span = runwaySpan(g.rings);
+  const rx = W / 2 - 230, rw = 460, ry = H - 34;
+  panel(ctx, rx - 16, ry - 22, rw + 32, 44);
+  ctx.strokeStyle = 'rgba(255,233,196,0.5)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx + rw, ry); ctx.stroke();
+  const frac = (z) => Math.max(0, Math.min(1, z / span.finishZ));
+  for (const ring of g.rings) {
+    ctx.fillStyle = ring.state === 'hit' ? PALETTE.ringHit : ring.state === 'missed' ? PALETTE.ringMiss : PALETTE.ring;
+    ctx.beginPath(); ctx.arc(rx + rw * frac(ring.z), ry, 5, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = PALETTE.beaconGreen;
+  ctx.fillRect(rx + rw - 2, ry - 14, 3, 14);
+  ctx.beginPath(); ctx.moveTo(rx + rw + 1, ry - 14); ctx.lineTo(rx + rw + 15, ry - 10); ctx.lineTo(rx + rw + 1, ry - 6); ctx.closePath(); ctx.fill();
+  if (g.rival) {
+    ctx.fillStyle = '#8ef2ff';
+    const rvx = rx + rw * frac(g.rival.z);
+    ctx.beginPath(); ctx.moveTo(rvx, ry + 12); ctx.lineTo(rvx - 6, ry + 20); ctx.lineTo(rvx + 6, ry + 20); ctx.closePath(); ctx.fill();
+  }
+  ctx.fillStyle = PALETTE.planeAccent;
+  const px2 = rx + rw * frac(g.z);
+  ctx.beginPath(); ctx.moveTo(px2, ry - 12); ctx.lineTo(px2 - 7, ry - 21); ctx.lineTo(px2 + 7, ry - 21); ctx.closePath(); ctx.fill();
+  // Sector intro banner.
+  if (g.introT > 0 && g.sector) {
+    const a = Math.min(1, g.introT / 0.8, (3.4 - g.introT) / 0.4 + 0.2);
+    ctx.save(); ctx.globalAlpha = Math.max(0, a); ctx.textAlign = 'center';
+    ctx.font = 'bold 46px Georgia, serif'; ctx.fillStyle = PALETTE.hudAccent;
+    ctx.shadowColor = 'rgba(255,140,60,0.8)'; ctx.shadowBlur = 26;
+    ctx.fillText(g.sector.name, W / 2, 196);
+    ctx.shadowBlur = 0;
+    ctx.font = '21px system-ui, sans-serif'; ctx.fillStyle = PALETTE.hudText;
+    ctx.fillText(`LEVEL ${g.level} — ${g.sector.subtitle}`, W / 2, 234);
+    ctx.restore(); ctx.textAlign = 'left';
   }
 }
 
@@ -544,12 +659,14 @@ export function draw(ctx, g) {
     ], '#ff7a5a');
   } else if (g.phase === 'cleared') {
     hud(ctx, g);
+    const rank = g.rank || { grade: 'B', title: 'BRONZE WINGS', color: '#ff9d5c', stars: 2 };
     overlay(ctx, 'DELIVERED!', [
-      `Score ${g.score}   ·   ★ ${g.starsGot || 0}   ·   Best combo x${(1 + Math.min(g.bestCombo || 0, 8) * 0.25).toFixed(2).replace(/0$/, '')}   ·   Level ${g.level} clear`,
-      'The canyon lights come on behind you.',
+      `${rank.grade} RANK — ${rank.title}   ${'★'.repeat(rank.stars)}${'☆'.repeat(3 - rank.stars)}`,
+      `Score ${g.score}   ·   Rings ${g.ringsHit}/${g.rings.length} (${g.perfectRings || 0} perfect)   ·   ★ ${g.starsGot || 0}   ·   Near misses ${g.nearMissCount || 0}`,
+      `Hull bonus +${g.hullBonus || 0}${g.beatRival ? `   ·   Beat the rival +${g.rivalBonus || 400}` : '   ·   Rival got home first'}`,
       '',
-      `Press ENTER for level ${g.level + 1} — narrower, faster`,
-    ], PALETTE.ringHit);
+      `Press ENTER for level ${g.level + 1} — narrower, faster, gustier`,
+    ], rank.color);
   } else {
     hud(ctx, g);
   }

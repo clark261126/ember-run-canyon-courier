@@ -35,13 +35,13 @@ if (shot) {
     g.wind = { knots: 12, dir: 1, gusting: false, force: 0 };
   }
   if (shot === 'play') {
-    g.z = g.rings[2].z - 110; g.x = g.rings[2].x - 3; g.y = g.rings[2].y + 1.5;
+    g.z = g.rings[2].z - 82; g.x = g.rings[2].x - 3; g.y = g.rings[2].y + 1.5;
     g.speed = 92; g.throttle = 0.68; g.bank = 0.30; g.pitch = 0.06;
     g.rings[0].state = 'hit'; g.rings[1].state = 'hit'; g.ringsHit = 2; g.perfectRings = 2;
     g.introT = 2.1;
     g.message = 'DEAD CENTRE +468  COMBO x1.75'; g.messageT = 2;
     g.wind = { knots: 14, dir: 1, gusting: false, force: 6 };
-    g.rival = { z: g.z + 215, x: g.rings[2].x + 25, y: g.rings[2].y + 8, speed: 84, finished: false };
+    g.rival = { z: g.z + 265, x: g.rings[2].x + 58, y: g.rings[2].y + 17, speed: 84, finished: false };
   }
   if (shot === 'boost') {
     g.z = g.rings[6].z - 155; g.x = g.rings[6].x + 5; g.y = 24;

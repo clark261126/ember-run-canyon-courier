@@ -19,18 +19,21 @@ synthesised in code (Canvas 2D + WebAudio).
 
 ## The game
 
-- Pseudo-3D canyon with an S-curve centreline, layered mesas, rock strata,
-  a sun-glittering river ribbon, volumetric-feel cloud billboards, lens
-  flare, bird flocks and striped hot-air balloons; the corridor narrows
-  and the pace rises each level. Wind particles stream past with speed.
-- Eight rings per level, scored by centring and speed; consecutive centred
-  rings build a combo multiplier up to x3. Golden stars arc between rings
-  and magnetise in for bonus points; skimming a wall at speed pays a
-  near-miss bonus. A rival courier races the same course — beat her home
-  for +400. A miss stresses the hull, wall scrapes and ground effect drain
-  it. Hull left at the end banks as bonus.
-- Full instrument HUD: altitude, speed, heading, compass ribbon, hull and
-  throttle bars, combo multiplier, star count and rival position.
+- Pseudo-3D canyon with an S-curve centreline, parallax mountain ranges and
+  mesas, rock strata, god rays, a twinkling starfield, a sun-glittering
+  river, volumetric-feel clouds, lens flare, bird flocks and striped
+  hot-air balloons. Four named sectors (Sunset Narrows → Ember Abyss)
+  narrow and quicken each level, with a sector intro banner; dynamic
+  crosswind gusts push the plane sideways and show on the wind gauge.
+- Eight rings per level, scored by centring and speed (dead-centre rings
+  count as perfect); consecutive centred rings build a combo multiplier up
+  to x3. Golden stars arc between rings and magnetise in; skimming a wall
+  at speed pays a near-miss bonus. A rival courier races you to the Ember
+  Outpost runway past the last ring — beat her home for +400, land with
+  hull to spare for a hull bonus, and earn an S/A/B/C wing rank.
+- Full instrument HUD: altitude, speed, heading, wind gauge, compass
+  ribbon, hull/throttle bars, combo, star count, rival position and a
+  course-progress ribbon with ring ticks and the runway flag.
 - Engine, wind, ring/star chimes, near-miss whoosh and crash are all
   WebAudio-synthesised.
 
