@@ -1,10 +1,12 @@
 // Keyboard + mouse input, normalised for the state stepper.
-export function makeInput(canvas, onConfirm) {
+export function makeInput(canvas, onConfirm, onTogglePause, onToggleMute) {
   const keys = new Set();
   const mouse = { x: null, y: null, active: false };
   const press = (e) => {
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
     if (e.code === 'Enter') onConfirm();
+    if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat && onTogglePause) onTogglePause();
+    if (e.code === 'KeyM' && !e.repeat && onToggleMute) onToggleMute();
     keys.add(e.code);
   };
   window.addEventListener('keydown', press);

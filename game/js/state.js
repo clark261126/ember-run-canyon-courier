@@ -1,6 +1,6 @@
 // Pure game rules — no DOM, so the course can be simulated headlessly.
-import { PLANE, COURSE } from './config.js';
-import { centreX, halfWidth, wallHeight, makeRings, makeStars, sectorFor, windAt, runwaySpan } from './world.js';
+import { PLANE } from './config.js';
+import { centreX, halfWidth, wallHeight, makeRings, makeStars, makeThermals, sectorFor, windAt, runwaySpan } from './world.js';
 
 export function computeRank(g) {
   const allRings = g.ringsHit >= g.rings.length;
@@ -17,14 +17,29 @@ export function computeRank(g) {
   return { grade: 'C', title: 'COURIER BADGE', color: '#c4b5d6', stars: 1 };
 }
 
-export function newGame() {
+// Live projected wing-rank pace shown on the HUD during flight.
+export function livePace(g) {
+  const span = runwaySpan(g.rings);
+  const progress = Math.max(0.18, Math.min(1, g.z / span.finishZ));
+  const projected = g.score / progress + Math.round(g.hull) * 5 + (g.rival && g.z >= g.rival.z ? 350 : 0);
+  if (projected >= 5000 && g.rings.every((r) => r.state !== 'missed')) return { grade: 'S', color: '#ffd23e' };
+  if (projected >= 3400) return { grade: 'A', color: '#8ef2ff' };
+  if (projected >= 2100) return { grade: 'B', color: '#ff9d5c' };
+  return { grade: 'C', color: '#c4b5d6' };
+}
+
+export function newGame(bestScore = 0) {
   const rings = makeRings(1);
   return {
-    phase: 'title', // title | flying | crashed | cleared
+    phase: 'title', // title | flying | paused | crashed | cleared
     level: 1,
     sector: sectorFor(1),
     score: 0,
+    bestScore,
     hull: 100,
+    turbo: 100,
+    boosting: false,
+    drafting: false,
     x: centreX(0),
     y: PLANE.startY,
     z: 0,
@@ -37,6 +52,9 @@ export function newGame() {
     rings,
     ringsHit: 0,
     perfectRings: 0,
+    thermals: makeThermals(1, rings),
+    thermalsHit: 0,
+    sparks: [],
     message: '',
     messageT: 0,
     introT: 0,
@@ -53,6 +71,7 @@ export function newGame() {
     rivalBonus: 0,
     rank: null,
     shake: 0,
+    muted: false,
     time: 0,
   };
 }
@@ -67,11 +86,17 @@ export function startLevel(g, level) {
   g.vx = 0;
   g.vy = 0;
   g.speed = 62 + level * 6;
+  g.turbo = 100;
+  g.boosting = false;
+  g.drafting = false;
   g.rings = makeRings(level);
   g.ringsHit = 0;
   g.perfectRings = 0;
   g.stars = makeStars(level, g.rings);
   g.starsGot = 0;
+  g.thermals = makeThermals(level, g.rings);
+  g.thermalsHit = 0;
+  g.sparks = [];
   g.combo = 0;
   g.bestCombo = 0;
   g.nearMissT = 0;
@@ -82,23 +107,68 @@ export function startLevel(g, level) {
   g.rank = null;
   g.wind = windAt(0, g.time, level);
   g.rival = { z: -60, x: centreX(0), y: PLANE.startY, speed: 0, finished: false };
-  g.introT = 3.4;
+  g.introT = 3.2;
   g.message = '';
   g.messageT = 0;
 }
 
+function addSparks(g, color, count = 14) {
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2 + (g.time % 1);
+    const sp = 110 + ((i * 53) % 140);
+    g.sparks.push({
+      x: 0.5 + Math.cos(a) * 0.02,
+      y: 0.56 + Math.sin(a) * 0.02,
+      vx: Math.cos(a) * sp,
+      vy: Math.sin(a) * sp * 0.72,
+      life: 0.55 + (i % 4) * 0.1,
+      maxLife: 0.85,
+      color,
+    });
+  }
+}
+
 // input: {left,right,up,down,boost,brake,mouseX,mouseY} mouse in -1..1 or null.
 export function step(g, input, dt) {
+  if (g.phase === 'title') {
+    g.time += dt;
+    return;
+  }
   if (g.phase !== 'flying') return;
   g.time += dt;
   if (g.messageT > 0) g.messageT = Math.max(0, g.messageT - dt);
   if (g.introT > 0) g.introT = Math.max(0, g.introT - dt);
   if (g.shake > 0) g.shake = Math.max(0, g.shake - dt * 2.2);
 
+  // Update celebratory spark bursts.
+  for (let i = g.sparks.length - 1; i >= 0; i--) {
+    const sp = g.sparks[i];
+    sp.life -= dt;
+    if (sp.life <= 0) { g.sparks.splice(i, 1); continue; }
+    sp.x += (sp.vx / 1280) * dt;
+    sp.y += (sp.vy / 800) * dt;
+    sp.vx *= Math.pow(0.25, dt);
+    sp.vy *= Math.pow(0.25, dt);
+  }
+
+  // Turbo reserve powers afterburner boost; recharges in cruise, rings, stars, thermals & drafting.
+  const canBoost = input.boost && g.turbo > 4;
+  g.boosting = canBoost;
+  if (canBoost) g.turbo = Math.max(0, g.turbo - 28 * dt);
+  else g.turbo = Math.min(100, g.turbo + (input.brake ? 14 : 8) * dt);
+
+  // Rival slipstream drafting check.
+  const rv = g.rival;
+  const dzRival = rv && !rv.finished ? rv.z - g.z : 9999;
+  g.drafting = dzRival > 35 && dzRival < 175 && Math.hypot(g.x - rv.x, g.y - rv.y) < 13;
+  if (g.drafting) g.turbo = Math.min(100, g.turbo + 16 * dt);
+
   const cruise = 62 + g.level * 6;
-  const target = cruise * (input.boost ? 1.48 : input.brake ? 0.62 : 1);
-  g.speed += (target - g.speed) * Math.min(1, dt * 1.6);
-  g.throttle = g.speed / (cruise * 1.48);
+  const boostMult = canBoost ? 1.52 : input.brake ? 0.62 : 1;
+  const draftBonus = g.drafting ? 1.12 : 1;
+  const target = cruise * boostMult * draftBonus;
+  g.speed += (target - g.speed) * Math.min(1, dt * 1.8);
+  g.throttle = Math.min(1, g.speed / (cruise * 1.52));
 
   // Dynamic canyon crosswinds gently drift the plane laterally.
   g.wind = windAt(g.z, g.time, g.level);
@@ -135,11 +205,13 @@ export function step(g, input, dt) {
       }
       const perfect = d < ring.r * 0.35;
       if (perfect) g.perfectRings++;
+      g.turbo = Math.min(100, g.turbo + (perfect ? 22 : 12));
       const mult = 1 + Math.min(g.combo, 8) * 0.25;
       const bonus = Math.round((100 + (1 - d / ring.r) * 150 + g.speed) * mult);
       g.score += bonus;
+      addSparks(g, perfect ? '#ffd23e' : '#7dff8a', perfect ? 18 : 12);
       g.message = perfect
-        ? `DEAD CENTRE +${bonus}${g.combo > 1 ? `  COMBO x${mult.toFixed(2).replace(/0$/, '')}` : ''}`
+        ? `DEAD CENTRE +${bonus}${g.combo > 1 ? ` · COMBO x${mult.toFixed(2).replace(/0$/, '')}` : ''}`
         : `RING +${bonus}`;
     } else {
       ring.state = 'missed';
@@ -148,6 +220,21 @@ export function step(g, input, dt) {
       g.message = 'MISSED — hull stress';
     }
     g.messageT = 1.6;
+  }
+
+  // Canyon thermal updrafts: lift the aircraft, recharge turbo, and award a swift bonus.
+  for (const th of g.thermals || []) {
+    if (th.used) continue;
+    const dz = Math.abs(th.z - g.z);
+    if (dz < 16 && Math.abs(g.x - th.x) < th.r + 3.5) {
+      th.used = true;
+      g.thermalsHit++;
+      g.vy += 18;
+      g.turbo = Math.min(100, g.turbo + 26);
+      g.score += 60;
+      addSparks(g, '#ffae4a', 12);
+      if (g.messageT <= 0.3) { g.message = 'THERMAL LIFT +60 · TURBO +26%'; g.messageT = 1.3; }
+    }
   }
 
   // Golden stars: a magnet pulls nearby stars in; crossing one banks it.
@@ -164,16 +251,17 @@ export function step(g, input, dt) {
     if (Math.abs(dz) < 14 && dxy < 6.5) {
       star.state = 'got';
       g.starsGot++;
+      g.turbo = Math.min(100, g.turbo + 8);
       const pts = 50 + Math.min(g.combo, 8) * 10;
       g.score += pts;
+      addSparks(g, '#fff2b0', 8);
       if (g.messageT <= 0) { g.message = `STAR +${pts}`; g.messageT = 1.1; }
     }
   }
 
   // Rival courier flying the same course — beat her to Ember Outpost.
   const span = runwaySpan(g.rings);
-  const rv = g.rival;
-  if (!rv.finished) {
+  if (rv && !rv.finished) {
     const rvTarget = (66 + g.level * 7) * (1 + Math.sin(g.time * 0.35) * 0.045);
     rv.speed += (rvTarget - rv.speed) * Math.min(1, dt * 0.8);
     rv.z += rv.speed * dt;
@@ -187,17 +275,20 @@ export function step(g, input, dt) {
   if (g.nearMissT > 0) g.nearMissT -= dt;
   const offNow = Math.abs(g.x - centreX(g.z));
   const hwNow = halfWidth(g.z, g.level);
+  const sideNow = g.x >= centreX(g.z) ? 1 : -1;
   if (g.nearMissT <= 0 && offNow > hwNow - 4.5 && offNow <= hwNow &&
-      g.y < wallHeight(g.z) && g.speed > 78) {
+      g.y < wallHeight(g.z, sideNow) && g.speed > 78) {
     g.nearMissT = 3;
     g.nearMissCount++;
+    g.turbo = Math.min(100, g.turbo + 18);
     g.score += 75;
-    if (g.messageT <= 0) { g.message = 'NEAR MISS +75'; g.messageT = 1.3; }
+    addSparks(g, '#ffae4a', 10);
+    if (g.messageT <= 0) { g.message = 'NEAR MISS +75 · TURBO +18%'; g.messageT = 1.3; }
   }
 
   // Canyon walls and floor bite when you stray low and wide.
   const off = Math.abs(g.x - centreX(g.z));
-  if (off > halfWidth(g.z, g.level) && g.y < wallHeight(g.z)) {
+  if (off > halfWidth(g.z, g.level) && g.y < wallHeight(g.z, sideNow)) {
     g.hull -= 34 * dt;
     g.shake = Math.min(1, g.shake + dt * 3);
     g.vx += (centreX(g.z) - g.x) * 2.2 * dt;
@@ -219,6 +310,7 @@ export function step(g, input, dt) {
     g.beatRival = !g.rival.finished;
     g.rivalBonus = g.beatRival ? 400 : 0;
     g.score += g.hullBonus + g.rivalBonus;
+    g.bestScore = Math.max(g.bestScore || 0, g.score);
     g.rank = computeRank(g);
     g.phase = 'cleared';
   }

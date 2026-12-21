@@ -1,10 +1,10 @@
-// WebAudio-synthesised sound: prop engine, wind, ring chimes, scrape and crash.
-let ctx = null, engine = null, wind = null, master = null;
+// WebAudio-synthesised sound: prop engine, wind, ring/star/thermal chimes, scrape and crash.
+let ctx = null, engine = null, wind = null, master = null, muted = false;
 
 export function initAudio() {
   if (ctx) { ctx.resume(); return; }
   ctx = new (window.AudioContext || window.webkitAudioContext)();
-  master = ctx.createGain(); master.gain.value = 0.5; master.connect(ctx.destination);
+  master = ctx.createGain(); master.gain.value = muted ? 0 : 0.5; master.connect(ctx.destination);
   // Engine: sawtooth + sub oscillator through a lowpass, pitch follows throttle.
   const osc = ctx.createOscillator(); osc.type = 'sawtooth'; osc.frequency.value = 72;
   const sub = ctx.createOscillator(); sub.type = 'square'; sub.frequency.value = 36;
@@ -13,7 +13,7 @@ export function initAudio() {
   osc.connect(filter); sub.connect(filter); filter.connect(gain); gain.connect(master);
   osc.start(); sub.start();
   engine = { osc, sub, gain };
-  // Wind: filtered noise, louder with speed.
+  // Wind: filtered noise, louder with speed and crosswind gusts.
   const len = ctx.sampleRate * 2;
   const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
   const data = buffer.getChannelData(0);
@@ -26,19 +26,25 @@ export function initAudio() {
   wind = { gain: wGain };
 }
 
+export function setMuted(isMuted) {
+  muted = Boolean(isMuted);
+  if (master && ctx) master.gain.setTargetAtTime(muted ? 0 : 0.5, ctx.currentTime, 0.04);
+}
+
 export function updateAudio(g) {
   if (!ctx || !engine) return;
   const t = ctx.currentTime;
   const flying = g.phase === 'flying';
-  engine.osc.frequency.setTargetAtTime(58 + g.throttle * 66, t, 0.08);
-  engine.sub.frequency.setTargetAtTime(29 + g.throttle * 33, t, 0.08);
-  engine.gain.gain.setTargetAtTime(flying ? 0.05 + g.throttle * 0.05 : 0.012, t, 0.15);
+  const boostPitch = g.boosting ? 18 : 0;
+  engine.osc.frequency.setTargetAtTime(58 + g.throttle * 66 + boostPitch, t, 0.08);
+  engine.sub.frequency.setTargetAtTime(29 + g.throttle * 33 + boostPitch * 0.5, t, 0.08);
+  engine.gain.gain.setTargetAtTime(flying ? 0.05 + g.throttle * 0.055 : 0.01, t, 0.15);
   const gustBoost = g.wind && g.wind.gusting ? 0.045 : 0;
-  wind.gain.gain.setTargetAtTime(flying ? Math.max(0, (g.speed - 56)) * 0.0016 + gustBoost : 0, t, 0.2);
+  wind.gain.gain.setTargetAtTime(flying ? Math.max(0, (g.speed - 56)) * 0.0017 + gustBoost : 0, t, 0.2);
 }
 
 function tone(freq, dur, type = 'sine', vol = 0.18, slideTo = null) {
-  if (!ctx) return;
+  if (!ctx || muted) return;
   const o = ctx.createOscillator(), gn = ctx.createGain();
   o.type = type; o.frequency.value = freq;
   if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, ctx.currentTime + dur);
@@ -61,10 +67,13 @@ export function fanfare() {
   [523, 659, 784, 1046].forEach((f, i) =>
     setTimeout(() => tone(f, 0.5, 'triangle', 0.2), i * 130));
 }
-
 export function starChime(combo) {
   const base = 1568 + Math.min(combo, 8) * 110;
   tone(base, 0.22, 'triangle', 0.16);
   tone(base * 1.5, 0.34, 'sine', 0.12);
+}
+export function thermalWhoosh() {
+  tone(360, 0.42, 'sine', 0.14, 920);
+  tone(540, 0.38, 'triangle', 0.09, 1240);
 }
 export function nearMissWhoosh() { tone(880, 0.3, 'sine', 0.1, 220); }
