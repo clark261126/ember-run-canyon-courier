@@ -1,0 +1,62 @@
+// WebAudio-synthesised sound: prop engine, wind, ring chimes, scrape and crash.
+let ctx = null, engine = null, wind = null, master = null;
+
+export function initAudio() {
+  if (ctx) { ctx.resume(); return; }
+  ctx = new (window.AudioContext || window.webkitAudioContext)();
+  master = ctx.createGain(); master.gain.value = 0.5; master.connect(ctx.destination);
+  // Engine: sawtooth + sub oscillator through a lowpass, pitch follows throttle.
+  const osc = ctx.createOscillator(); osc.type = 'sawtooth'; osc.frequency.value = 72;
+  const sub = ctx.createOscillator(); sub.type = 'square'; sub.frequency.value = 36;
+  const filter = ctx.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 420;
+  const gain = ctx.createGain(); gain.gain.value = 0.0;
+  osc.connect(filter); sub.connect(filter); filter.connect(gain); gain.connect(master);
+  osc.start(); sub.start();
+  engine = { osc, sub, gain };
+  // Wind: filtered noise, louder with speed.
+  const len = ctx.sampleRate * 2;
+  const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+  const noise = ctx.createBufferSource(); noise.buffer = buffer; noise.loop = true;
+  const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 700; bp.Q.value = 0.6;
+  const wGain = ctx.createGain(); wGain.gain.value = 0.0;
+  noise.connect(bp); bp.connect(wGain); wGain.connect(master);
+  noise.start();
+  wind = { gain: wGain };
+}
+
+export function updateAudio(g) {
+  if (!ctx || !engine) return;
+  const t = ctx.currentTime;
+  const flying = g.phase === 'flying';
+  engine.osc.frequency.setTargetAtTime(58 + g.throttle * 66, t, 0.08);
+  engine.sub.frequency.setTargetAtTime(29 + g.throttle * 33, t, 0.08);
+  engine.gain.gain.setTargetAtTime(flying ? 0.05 + g.throttle * 0.05 : 0.012, t, 0.15);
+  wind.gain.gain.setTargetAtTime(flying ? Math.max(0, (g.speed - 60)) * 0.0016 : 0, t, 0.2);
+}
+
+function tone(freq, dur, type = 'sine', vol = 0.18, slideTo = null) {
+  if (!ctx) return;
+  const o = ctx.createOscillator(), gn = ctx.createGain();
+  o.type = type; o.frequency.value = freq;
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, ctx.currentTime + dur);
+  gn.gain.setValueAtTime(vol, ctx.currentTime);
+  gn.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + dur);
+  o.connect(gn); gn.connect(master);
+  o.start(); o.stop(ctx.currentTime + dur);
+}
+
+export function ringChime(centre) {
+  tone(centre ? 1318 : 1046, 0.35, 'sine', 0.22);
+  tone(centre ? 1975 : 1568, 0.5, 'sine', 0.14);
+}
+export function missBuzz() { tone(196, 0.28, 'square', 0.08, 147); }
+export function crashSound() {
+  tone(120, 0.9, 'sawtooth', 0.3, 34);
+  tone(64, 1.1, 'square', 0.24, 28);
+}
+export function fanfare() {
+  [523, 659, 784, 1046].forEach((f, i) =>
+    setTimeout(() => tone(f, 0.5, 'triangle', 0.2), i * 130));
+}
