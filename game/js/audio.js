@@ -33,7 +33,8 @@ export function updateAudio(g) {
   engine.osc.frequency.setTargetAtTime(58 + g.throttle * 66, t, 0.08);
   engine.sub.frequency.setTargetAtTime(29 + g.throttle * 33, t, 0.08);
   engine.gain.gain.setTargetAtTime(flying ? 0.05 + g.throttle * 0.05 : 0.012, t, 0.15);
-  wind.gain.gain.setTargetAtTime(flying ? Math.max(0, (g.speed - 60)) * 0.0016 : 0, t, 0.2);
+  const gustBoost = g.wind && g.wind.gusting ? 0.045 : 0;
+  wind.gain.gain.setTargetAtTime(flying ? Math.max(0, (g.speed - 56)) * 0.0016 + gustBoost : 0, t, 0.2);
 }
 
 function tone(freq, dur, type = 'sine', vol = 0.18, slideTo = null) {

@@ -1,10 +1,16 @@
-// Deterministic canyon world: centreline curve, wall width and ring placement.
-import { COURSE } from './config.js';
+// Deterministic canyon world: centreline curve, walls, rings, wind gusts, runway and scenery.
+import { COURSE, SECTORS } from './config.js';
 
 // Small seeded PRNG so every run of a level is the same course.
 export function rng(seed) {
   let s = seed >>> 0 || 1;
   return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+}
+
+// Named sector metadata for level intro banners and debrief screens.
+export function sectorFor(level) {
+  const idx = Math.max(0, Math.min(SECTORS.length - 1, level - 1));
+  return SECTORS[idx];
 }
 
 // Canyon centreline x at distance z — gentle S-curves the pilot must follow.
@@ -22,6 +28,18 @@ export function wallHeight(z) {
   return 26 + Math.sin(z * 0.0011 + 0.6) * 7;
 }
 
+// Crosswind gust field through the canyon: swells periodically into strong gusts.
+export function windAt(z, time, level) {
+  const base = sectorFor(level).gustBase;
+  const wave = Math.sin(z * 0.0019 + time * 0.45) * 0.65 + Math.sin(z * 0.0047 - time * 0.9) * 0.35;
+  const dir = wave >= 0 ? 1 : -1;
+  const mag = Math.abs(wave);
+  const knots = Math.round(base * (0.45 + mag * 1.15));
+  const gusting = mag > 0.62 && knots >= 15;
+  const force = dir * (gusting ? 18 + level * 2.5 : 5 + level * 0.8) * mag;
+  return { knots, dir, gusting, force };
+}
+
 // Build one level's rings: strung along the centreline with reachable offsets.
 export function makeRings(level) {
   const rand = rng(1000 + level * 7919);
@@ -37,6 +55,12 @@ export function makeRings(level) {
     });
   }
   return rings;
+}
+
+// Ember Outpost landing strip span beyond the final ring.
+export function runwaySpan(rings) {
+  const lastZ = rings && rings.length ? rings[rings.length - 1].z : COURSE.firstRing + COURSE.ringsPerLevel * COURSE.ringGap;
+  return { startZ: lastZ + 90, endZ: lastZ + 520, finishZ: lastZ + 320 };
 }
 
 // Golden stars strung in arcs between consecutive rings — optional pickups
@@ -60,24 +84,36 @@ export function makeStars(level, rings) {
   return stars;
 }
 
-// Deterministic scenery anchors (clouds, balloons) repeating along the course,
-// so the canyon feels inhabited without any stored assets.
+// Deterministic scenery anchors (clouds, hot-air balloons) repeating along the course,
+// so the canyon sky feels alive without any stored assets.
 export function sceneryAt(z) {
-  const span = 1900;
+  const span = 1800;
   const base = Math.floor(z / span) * span;
   const items = [];
   for (let rep = 0; rep < 2; rep++) {
     const rand = rng(900 + (base / span + rep) * 31);
-    for (let i = 0; i < 5; i++) {
-      items.push({ kind: 'cloud', z: base + rep * span + rand() * span,
-        x: centreX(base + rep * span) + (rand() * 2 - 1) * 115,
-        y: 48 + rand() * 24, size: 30 + rand() * 34, seed: rand() * 10 });
+    for (let i = 0; i < 7; i++) {
+      const cz = base + rep * span + rand() * span;
+      items.push({
+        kind: 'cloud',
+        z: cz,
+        x: centreX(cz) + (rand() * 2 - 1) * 140,
+        y: 48 + rand() * 34,
+        size: 32 + rand() * 36,
+        seed: rand() * 10,
+      });
     }
-    for (let i = 0; i < 3; i++) {
-      const bz = base + rep * span + 500 + rand() * 1800;
-      items.push({ kind: 'balloon', z: bz,
-        x: centreX(bz) + (rand() < 0.5 ? -1 : 1) * (44 + rand() * 34),
-        y: 36 + rand() * 16, size: 9 + rand() * 4, seed: rand() * 10 });
+    for (let i = 0; i < 5; i++) {
+      const bz = base + rep * span + 260 + i * 330 + rand() * 140;
+      const side = (i % 2 === 0 ? -1 : 1);
+      items.push({
+        kind: 'balloon',
+        z: bz,
+        x: centreX(bz) + side * (36 + rand() * 44),
+        y: 38 + rand() * 20,
+        size: 8.5 + rand() * 4.5,
+        seed: rand() * 10,
+      });
     }
   }
   return items;

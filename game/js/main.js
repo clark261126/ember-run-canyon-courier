@@ -1,12 +1,14 @@
 // Ember Run entry point: canvas setup, main loop, phase transitions, shot poses.
 import { VIEW } from './config.js';
-import { newGame, startLevel, step } from './state.js';
+import { newGame, startLevel, step, computeRank } from './state.js';
+import { centreX, runwaySpan } from './world.js';
 import { draw } from './render.js';
 import { makeInput } from './input.js';
 import { initAudio, updateAudio, ringChime, missBuzz, crashSound, fanfare, starChime, nearMissWhoosh } from './audio.js';
 
 const canvas = document.getElementById('game');
-canvas.width = VIEW.width; canvas.height = VIEW.height;
+canvas.width = VIEW.width;
+canvas.height = VIEW.height;
 const ctx = canvas.getContext('2d');
 const status = document.getElementById('status');
 const g = newGame();
@@ -16,7 +18,7 @@ let lastRings = 0, lastMissed = 0, lastStars = 0, lastNearMiss = 0;
 function confirm() {
   initAudio();
   if (g.phase === 'title') startLevel(g, 1);
-  else if (g.phase === 'crashed') { const s = g.score; Object.assign(g, newGame()); g.score = 0; startLevel(g, 1); void s; }
+  else if (g.phase === 'crashed') { Object.assign(g, newGame()); startLevel(g, 1); }
   else if (g.phase === 'cleared') startLevel(g, g.level + 1);
 }
 const input = makeInput(canvas, confirm);
@@ -25,14 +27,44 @@ const input = makeInput(canvas, confirm);
 const shot = new URLSearchParams(location.search).get('shot');
 if (shot) {
   startLevel(g, 2);
-  g.score = 2450; g.hull = 82; g.combo = 3; g.starsGot = 5; g.time = 42;
-  if (shot === 'title') { g.phase = 'title'; g.z = 240; g.y = 20; g.rival.z = 90; }
-  if (shot === 'play') { g.z = g.rings[2].z - 88; g.x = g.rings[2].x - 4; g.y = g.rings[2].y + 2; g.speed = 88; g.bank = 0.35; g.rings[0].state = 'hit'; g.rings[1].state = 'hit'; g.ringsHit = 2; g.message = 'DEAD CENTRE +468  COMBO x1.75'; g.messageT = 2;
-    g.rival.z = g.z + 175; g.rival.x = g.rings[2].x + 33; g.rival.y = g.rings[2].y + 9; }
-  if (shot === 'boost') { g.z = g.rings[4].z - 210; g.x = g.rings[4].x + 4; g.y = 26; g.speed = 128; g.throttle = 1; g.bank = -0.5; g.ringsHit = 4; g.combo = 5; g.starsGot = 9;
+  g.score = 2450; g.hull = 84; g.combo = 3; g.starsGot = 5; g.time = 42; g.introT = 0;
+  if (shot === 'title') {
+    g.phase = 'title';
+    g.z = 190; g.x = centreX(190); g.y = 21; g.speed = 82; g.throttle = 0.62; g.bank = 0.08;
+    g.rival = { z: 90, x: centreX(90), y: 20, speed: 78, finished: false };
+    g.wind = { knots: 12, dir: 1, gusting: false, force: 0 };
+  }
+  if (shot === 'play') {
+    g.z = g.rings[2].z - 110; g.x = g.rings[2].x - 3; g.y = g.rings[2].y + 1.5;
+    g.speed = 92; g.throttle = 0.68; g.bank = 0.30; g.pitch = 0.06;
+    g.rings[0].state = 'hit'; g.rings[1].state = 'hit'; g.ringsHit = 2; g.perfectRings = 2;
+    g.introT = 2.1;
+    g.message = 'DEAD CENTRE +468  COMBO x1.75'; g.messageT = 2;
+    g.wind = { knots: 14, dir: 1, gusting: false, force: 6 };
+    g.rival = { z: g.z + 215, x: g.rings[2].x + 25, y: g.rings[2].y + 8, speed: 84, finished: false };
+  }
+  if (shot === 'boost') {
+    g.z = g.rings[6].z - 155; g.x = g.rings[6].x + 5; g.y = 24;
+    g.speed = 132; g.throttle = 1.0; g.bank = -0.42; g.pitch = 0.1;
+    for (let i = 0; i < 6; i++) g.rings[i].state = 'hit';
+    g.ringsHit = 6; g.perfectRings = 4; g.combo = 5; g.starsGot = 13; g.score = 4680;
+    g.nearMissCount = 2;
     g.message = 'NEAR MISS +75'; g.messageT = 2;
-    g.rival.z = g.z + 300; g.rival.x = g.rings[4].x - 20; g.rival.y = 30; }
-  if (shot === 'end') { g.phase = 'cleared'; g.z = g.rings[7].z + 200; g.ringsHit = 8; g.score = 6120; g.starsGot = 17; g.bestCombo = 6; g.rival.z = g.z - 180; }
+    g.wind = { knots: 24, dir: 1, gusting: true, force: 20 };
+    g.rival = { z: g.z + 240, x: g.rings[6].x - 21, y: 27, speed: 88, finished: false };
+  }
+  if (shot === 'end') {
+    const span = runwaySpan(g.rings);
+    g.phase = 'cleared';
+    g.z = span.startZ - 35; g.x = centreX(g.z); g.y = 14;
+    g.speed = 76; g.throttle = 0.45; g.bank = 0; g.pitch = -0.05;
+    for (const r of g.rings) r.state = 'hit';
+    g.ringsHit = 8; g.perfectRings = 5; g.starsGot = 17; g.combo = 6; g.bestCombo = 6;
+    g.nearMissCount = 3; g.hull = 82; g.hullBonus = 410; g.beatRival = true; g.rivalBonus = 400;
+    g.score = 6120; g.rank = computeRank(g);
+    g.wind = { knots: 11, dir: -1, gusting: false, force: -4 };
+    g.rival = { z: g.z - 180, x: centreX(g.z - 180), y: 20, speed: 80, finished: false };
+  }
   draw(ctx, g);
 } else {
   let last = performance.now();
@@ -46,14 +78,17 @@ if (shot) {
     if (missed > lastMissed) missBuzz();
     if (g.starsGot > lastStars) starChime(g.combo);
     if (g.nearMissT > 2.9 && lastNearMiss <= 2.9) nearMissWhoosh();
-    lastStars = g.starsGot; lastNearMiss = g.nearMissT;
+    lastStars = g.starsGot;
+    lastNearMiss = g.nearMissT;
     if (g.phase === 'crashed' && lastPhase !== 'crashed') crashSound();
     if (g.phase === 'cleared' && lastPhase !== 'cleared') fanfare();
-    lastRings = g.ringsHit; lastMissed = missed; lastPhase = g.phase;
+    lastRings = g.ringsHit;
+    lastMissed = missed;
+    lastPhase = g.phase;
     updateAudio(g);
     draw(ctx, g);
     status.textContent = g.phase === 'flying'
-      ? `Level ${g.level}, score ${g.score}, rings ${g.ringsHit} of ${g.rings.length}, hull ${Math.round(g.hull)} percent`
+      ? `Level ${g.level}, ${g.sector.name}, score ${g.score}, rings ${g.ringsHit} of ${g.rings.length}, hull ${Math.round(g.hull)} percent`
       : g.phase;
     requestAnimationFrame(frame);
   };
