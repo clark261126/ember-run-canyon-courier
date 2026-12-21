@@ -134,7 +134,7 @@ class Scene:
             if i % 23 == 0:
                 d.line([(sx-4, sy+1), (sx+7, sy+1)], fill=(255,240,210,a))
                 d.line([(sx+1, sy-4), (sx+1, sy+7)], fill=(255,240,210,a))
-        sun_x, sun_y = W*0.68-centre_x(g['z'])*2, HORIZON-58
+        sun_x, sun_y = W*0.585-centre_x(g['z'])*1.4, HORIZON-112
         glow = Image.new('RGBA', (W, H), (0, 0, 0, 0))
         gd = ImageDraw.Draw(glow)
         gd.ellipse([sun_x-150, sun_y-150, sun_x+150, sun_y+150], fill=(255,160,80,110))
@@ -143,18 +143,22 @@ class Scene:
         self.d = ImageDraw.Draw(self.img, 'RGBA'); d = self.d
         d.ellipse([sun_x-34, sun_y-34, sun_x+34, sun_y+34], fill=P['sun'])
         d.ellipse([sun_x-24, sun_y-24, sun_x+24, sun_y+24], fill=P['sunCore'])
-        for i in range(7):
-            a = -0.5+i*0.34+math.sin(42*0.05+i)*0.02
+        for i in range(9):
+            a = -0.72+i*0.30+math.sin(42*0.05+i)*0.02
             d.polygon([(sun_x, sun_y),
-                       (sun_x+math.cos(a)*900, sun_y+math.sin(a)*900),
-                       (sun_x+math.cos(a+0.09)*900, sun_y+math.sin(a+0.09)*900)],
-                      fill=(255,190,110,int(255*(0.022+(i % 3)*0.01))))
+                       (sun_x+math.cos(a)*1050, sun_y+math.sin(a)*1050),
+                       (sun_x+math.cos(a+0.13)*1050, sun_y+math.sin(a+0.13)*1050)],
+                      fill=(255,190,110,int(255*(0.036+(i % 3)*0.018))))
         for i in range(6):
             cy = 52+i*44
             cx = ((i*331-g['z']*(0.6+i*0.22)) % (W+420))-210
-            col = (255,150,110,90) if i % 2 else (90,40,90,115)
-            d.ellipse([cx-150+i*12, cy-13-i*2, cx+150-i*12, cy+13+i*2], fill=col)
-            d.ellipse([cx-20, cy-2, cx+180, cy+18], fill=col)
+            for dy, col, shrink in [(9, (74,36,84,128), 1), (0, (255,150,110,107) if i % 2 else (150,70,110,122), 0.92), (-8, (255,205,160,97), 0.78)]:
+                for k in range(6):
+                    ox = (k-2.5)*(52-i*4)*shrink+math.sin(i*7+k*2.3)*14
+                    rw = (58-abs(k-2.5)*9-i*3)*shrink; rh = 15+i*1.6
+                    yy = cy+dy+abs(k-2.5)*3
+                    d.ellipse([cx+ox-rw, yy-rh, cx+ox+rw, yy+rh], fill=col)
+            d.arc([cx-(128-i*10), cy-6-(15+i*1.6), cx+(128-i*10), cy-6+(15+i*1.6)], 195, 345, fill=(255,220,170,128), width=2)
         # Lens flare ghosts + horizontal streak
         fx, fy = W/2-sun_x, H/2-sun_y
         for t, r, a in [(0.35, 46, 26), (0.62, 26, 36), (0.9, 64, 18), (1.25, 18, 42)]:
@@ -162,14 +166,16 @@ class Scene:
             d.ellipse([gx-r, gy-r, gx+r, gy+r], fill=(255,190,120,a), outline=(255,170,150,a+24), width=2)
         d.line([(sun_x-260, sun_y), (sun_x+260, sun_y)], fill=(255,210,150,52), width=2)
         # Bird flocks
-        for flock in range(2):
-            bx = ((flock*640+42*(26+flock*9)-g['z']*0.12) % (W+360))-180
-            by = 96+flock*74+math.sin(42*0.7+flock*2)*10
-            for i in range(7):
-                ox, oy = (i % 4)*30-(i//4)*16, abs(i-3)*9
-                flap = math.sin(42*9+i*1.3)*6
-                d.line([(bx+ox-11, by+oy-flap), (bx+ox, by+oy+3), (bx+ox+11, by+oy-flap)],
-                       fill=(30,16,40,215), width=3)
+        for flock in range(3):
+            bx = 330+flock*315+math.sin(42*0.16+flock*2.1)*46-(g['z']*0.015 % 90)
+            by = 82+flock*56+math.sin(42*0.7+flock*2)*9
+            sc = 1.25-flock*0.22
+            for i in range(9):
+                ox, oy = (i % 5)*34*sc-(i//5)*18*sc, abs(i-4)*8*sc
+                flap = math.sin(42*9+i*1.3+flock)*8*sc
+                d.line([(bx+ox-16*sc, by+oy-flap), (bx+ox-5*sc, by+oy+4*sc), (bx+ox, by+oy),
+                        (bx+ox+5*sc, by+oy+4*sc), (bx+ox+16*sc, by+oy-flap)],
+                       fill=(24,12,36,235), width=max(2, int(3.2*sc)))
 
     def mesas(self):
         d, g = self.d, self.g
@@ -183,19 +189,34 @@ class Scene:
             x += 60
         pts.append((W+40, HORIZON+2))
         d.polygon(pts, fill=P['mtnFar'])
-        for color, base, h, par, seed in [(P['mtnMid'], HORIZON+4, 92, 0.35, 11),
-                                          (P['mesaMid'], HORIZON+16, 66, 0.7, 29),
-                                          (P['mesaNear'], HORIZON+34, 44, 1.25, 47)]:
+        crest = []
+        x = -40
+        while x <= W+180:
+            i = round((x+moff)/60)
+            crest += [(x-moff+30, HORIZON-78-((i*53) % 10)*11),
+                      (x-moff+60, HORIZON-26-((i*31) % 7)*6)]
+            x += 60
+        d.line(crest, fill=(255,180,120,140), width=2)
+        for color, rim, base, h, par, seed in [((107,42,88), (255,170,120,166), HORIZON-6, 118, 0.22, 7),
+                                          (P['mtnMid'], (255,160,110,140), HORIZON+4, 92, 0.35, 11),
+                                          (P['mesaMid'], (255,180,120,153), HORIZON+16, 66, 0.7, 29),
+                                          (P['mesaNear'], (255,200,140,179), HORIZON+34, 44, 1.25, 47)]:
             off = (g['z']*par) % 360
-            pts = [(-40, base)]
+            pts = [(-40, base)]; tops = []
             x = -40
             while x <= W+360:
                 i = round((x+off)/90)
                 top = base-h*(0.45+((i*seed) % 10)/14)
+                tops.append((x-off+26, top, x-off+74))
                 pts += [(x-off+26, top), (x-off+74, top), (x-off+90, base)]
                 x += 90
             pts.append((W+40, base))
             d.polygon(pts, fill=color)
+            for x0, top, x1 in tops:
+                d.line([(x0, top), (x1, top)], fill=rim, width=3)
+                for s_line in (1, 2):
+                    sx = x0+(x1-x0)*s_line/3
+                    d.line([(sx, top+3), (sx-7, base)], fill=(30,10,30,41), width=3)
 
     def canyon(self):
         g, step, far = self.g, 46, 1500
@@ -217,7 +238,7 @@ class Scene:
             self.poly([self.proj(c0+w0+26, 0, z0), self.proj(c1+w1+26, 0, z1),
                        self.proj(c1+w1, h1, z1), self.proj(c0+w0, h0, z0)],
                       shade(P['wallSun'] if band else P['wallSunDark'], fog))
-            for f0, f1, col in [(0.38, 0.5, (70,26,34,90)), (0.68, 0.78, (255,170,110,52))]:
+            for f0, f1, col in [(0.16, 0.24, (255,170,110,41)), (0.38, 0.5, (70,26,34,97)), (0.56, 0.62, (255,190,130,56)), (0.68, 0.78, (255,170,110,51)), (0.86, 0.92, (70,26,34,77))]:
                 self.poly([self.proj(c0-w0-26+26*f0, h0L*f0, z0), self.proj(c0-w0-26+26*f1, h0L*f1, z0),
                            self.proj(c1-w1-26+26*f1, h1L*f1, z1), self.proj(c1-w1-26+26*f0, h1L*f0, z1)], col)
                 self.poly([self.proj(c0+w0+26-26*f0, h0*f0, z0), self.proj(c1+w1+26-26*f0, h1*f0, z1),
@@ -256,6 +277,42 @@ class Scene:
                 ga, gb = self.proj(r0-1.6, 0.22, z0), self.proj(r1+1.6, 0.22, z1)
                 self.d.line([(ga[0], ga[1]), (gb[0], gb[1])],
                             fill=(255,225,170,int(140*(1-d/900))), width=max(1, int(90/d)))
+            if d < 1100:
+                ra, rb = self.proj(r0+0.7, 0.24, z0), self.proj(r1+0.7, 0.24, z1)
+                self.d.line([(ra[0], ra[1]), (rb[0], rb[1])],
+                            fill=(255,190,110,int(128*(1-d/1100))), width=max(1, int(130/d)))
+                for side in (-1, 1):
+                    fa, fb = self.proj(r0+side*2.55, 0.2, z0), self.proj(r1+side*2.55, 0.2, z1)
+                    self.d.line([(fa[0], fa[1]), (fb[0], fb[1])],
+                                fill=(240,255,250,int(102*(1-d/1100))), width=max(1, int(46/d)))
+                seg = int(z0/step)
+                for k in range(3):
+                    hsh = math.sin(seg*127.1+k*311.7)*43758.5453
+                    fr = hsh-math.floor(hsh)
+                    if fr < 0.45 or d < 170: continue
+                    spx, spy, _ = self.proj(r0+(fr-0.5)*4.4, 0.26, z0+fr*step)
+                    sr = min(7, max(1, 260/d)*(0.6+fr))
+                    self.d.polygon([(spx, spy-sr*2.2), (spx+sr, spy), (spx, spy+sr*2.2), (spx-sr, spy)],
+                                   fill=(255,246,214,int(217*(1-d/1100))))
+            if 150 < d < 950:
+                seg = int(z0/step)
+                for k in range(4):
+                    hsh = math.sin(seg*269.5+k*183.3)*28001.8384
+                    fr = hsh-math.floor(hsh)
+                    side = -1 if k % 2 == 0 else 1
+                    fpx, fpy, fsc = self.proj(c0+side*(7+fr*(w0-4)), 0.3, z0+fr*step)
+                    fs = min(13, max(1.2, fsc*(1.1+fr*1.6)))
+                    if k % 3 == 2:
+                        for lean in (-0.7, 0, 0.7):
+                            self.d.line([(fpx, fpy), (fpx+lean*fs*1.5, fpy-fs*2.4)],
+                                        fill=(64,84,44,int(217*(1-d/950))), width=max(1, int(fs*0.32)))
+                    else:
+                        self.d.polygon([(fpx-fs*1.6, fpy), (fpx-fs*0.5, fpy-fs*1.5),
+                                        (fpx+fs*0.9, fpy-fs*1.1), (fpx+fs*1.7, fpy)],
+                                       fill=shade((138,64,48) if k % 2 else (165,80,47), fog*0.7))
+                        self.d.polygon([(fpx-fs*0.5, fpy-fs*1.5), (fpx+fs*0.9, fpy-fs*1.1),
+                                        (fpx+fs*0.2, fpy-fs*0.55)],
+                                       fill=(255,190,130,int(128*(1-d/950))))
             d -= step
 
     def rings(self):
@@ -272,6 +329,12 @@ class Scene:
             lw = max(2, int(r*0.09))
             for rr, col, wdt in [(r, color+(alpha,), lw), (r*0.92, (255,255,255,200), max(1, int(r*0.03)))]:
                 d.ellipse([px-rr, py-rr, px+rr, py+rr], outline=col, width=wdt)
+            if ring['state'] == 'open' and r > 14:
+                for i in range(12):
+                    a = i/12*math.pi*2+42*0.9
+                    d.line([(px+math.cos(a)*r*1.07, py+math.sin(a)*r*1.07),
+                            (px+math.cos(a)*r*1.18, py+math.sin(a)*r*1.18)],
+                           fill=color+(alpha,), width=max(2, int(r*0.045)))
             if ring is nxt:
                 for a in (-math.pi/2, math.pi/2):
                     mx, my = px+math.cos(a)*(r+14), py+math.sin(a)*(r+14)
@@ -292,7 +355,7 @@ class Scene:
                 if w < 8: continue
                 for layer, col in enumerate([(74,36,84), (178,84,110), (255,176,138)]):
                     ly = py+h*(0.32-layer*0.30)
-                    alpha = int(255*fog_a*(0.24+layer*0.10))
+                    alpha = int(255*fog_a*(0.34+layer*0.13))
                     for k in range(5):
                         ox = (k-2)*w*0.21+math.sin(it['seed']+k*2.1)*w*0.05
                         rw = w*(0.30-abs(k-2)*0.045)*(1-layer*0.13)
@@ -317,11 +380,17 @@ class Scene:
                     rr = r*(1-i*0.22)
                     d.ellipse([px-rr, py-r*1.12, px+rr, py+r*1.12],
                               fill=stripes[(i+int(it['seed'])) % 4]+(alpha,))
+                for gx in (-0.62, -0.3, 0, 0.3, 0.62):
+                    gr = max(1, r*math.sqrt(1-gx*gx))
+                    d.arc([px-gr, py-r*1.12, px+gr, py+r*1.12], 270, 90, fill=(60,24,30,102), width=max(1, int(r*0.045)))
+                d.rectangle([px-r*0.88, py-r*0.07, px+r*0.88, py+r*0.07], fill=(255,243,214,217))
                 d.ellipse([px-r*0.65, py-r*0.9, px-r*0.05, py+r*0.1], fill=(255,220,180,90))
+                br = max(1.4, r*0.13)
+                d.ellipse([px-br, py+r*1.38-br, px+br, py+r*1.38+br], fill=(255,174,74,alpha))
                 d.line([(px-r*0.45, py+r*0.85), (px-r*0.22, py+r*1.55)], fill=(40,24,30,alpha), width=max(1, int(r*0.05)))
                 d.line([(px+r*0.45, py+r*0.85), (px+r*0.22, py+r*1.55)], fill=(40,24,30,alpha), width=max(1, int(r*0.05)))
                 d.rectangle([px-r*0.26, py+r*1.55, px+r*0.26, py+r*1.97], fill=(122,74,40,alpha))
-        overlay = overlay.filter(ImageFilter.GaussianBlur(5))
+        overlay = overlay.filter(ImageFilter.GaussianBlur(2))
         self.img.paste(Image.alpha_composite(self.img.convert('RGBA'), overlay).convert('RGB'), (0, 0))
         self.d = ImageDraw.Draw(self.img, 'RGBA')
 
@@ -412,6 +481,8 @@ class Scene:
     def plane(self):
         g = self.g
         cx0, cy0 = W/2+g['bank']*60, H*0.74-g.get('pitch', 0)*26
+        shx, shy, _ = self.proj(g['x']+3, 0.2, g['z']+26)
+        self.d.ellipse([shx-150, shy-22, shx+150, shy+22], fill=(40,14,24,87))
         if g.get('boosting'):
             for fx in (-16, 16):
                 fl = 90+math.sin(42*31+fx)*26
@@ -456,8 +527,12 @@ class Scene:
             d.arc([T(-rr,-52-rr*0.16), T(rr,-52+rr*0.16)], start=40, end=280,
                   fill=(255,240,220,90), width=3)
         d.ellipse([T(-6,-58), T(6,-46)], fill=P['accent'])
-        d.ellipse([T(-128,16), T(-120,24)], fill=(255,77,77))
-        d.ellipse([T(120,16), T(128,24)], fill=(77,255,136))
+        for wx in (-96, -62, 62, 96):
+            d.line([T(wx,2), T(wx+(-6 if wx < 0 else 6),24)], fill=(90,18,18,115), width=3)
+        d.polygon([T(-112,30), T(112,30), T(16,12), T(-16,12)], fill=(70,10,20,71))
+        for lx, col in [(-124, (255,77,77)), (124, (77,255,136))]:
+            d.ellipse([T(lx-11,9), T(lx+11,31)], fill=col+(56,))
+            d.ellipse([T(lx-4,16), T(lx+4,24)], fill=col)
         layer = layer.rotate(-g['bank']*31, resample=Image.BICUBIC, center=(cx, cy))
         self.img.paste(Image.alpha_composite(self.img.convert('RGBA'), layer).convert('RGB'), (0, 0))
         self.d = ImageDraw.Draw(self.img, 'RGBA')
@@ -470,8 +545,13 @@ class Scene:
                             fill=(255,230,200,90), width=2)
 
     def panel(self, x, y, w, h):
-        self.d.rounded_rectangle([x, y, x+w, y+h], 10, fill=(16,12,28,184),
-                                 outline=(255,210,62,140), width=2)
+        self.d.rounded_rectangle([x, y, x+w, y+h], 10, fill=(18,13,36,210),
+                                 outline=(255,210,62,166), width=2)
+        self.d.rounded_rectangle([x+4, y+4, x+w-4, y+h-4], 7,
+                                 outline=(255,233,196,51), width=1)
+        for cx2 in (x+10, x+w-10):
+            self.d.polygon([(cx2, y-1), (cx2+4, y+4), (cx2, y+9), (cx2-4, y+4)],
+                           fill=(255,210,62,217))
 
     def hud(self):
         g, d = self.g, self.d
@@ -517,6 +597,11 @@ class Scene:
             d.text((38, y), label, font=font(14), fill=P['hudText'])
             d.rounded_rectangle([96, y+2, 238, y+16], 7, fill=(255,255,255,40))
             d.rounded_rectangle([96, y+2, 96+142*min(1, frac), y+16], 7, fill=col)
+            d.rounded_rectangle([98, y+3, 98+138*min(1, frac), y+8], 3, fill=(255,255,255,102))
+            for ti in range(1, 5):
+                tx = 96+142*ti/5
+                d.line([(tx, y+2), (tx, y+16)], fill=(12,9,24,140), width=2)
+            d.text((243, y+2), f"{int(round(min(1, max(0, frac))*100))}%", font=font(12), fill=P['hudText'])
         if g.get('drafting') or g.get('boosting'):
             d.text((38, H-148), '◈ DRAFTING — TURBO CHARGING' if g.get('drafting') else '▲ TURBO BOOST',
                    font=font(15), fill=P['hudCyan'] if g.get('drafting') else (255,174,74))
@@ -558,12 +643,25 @@ class Scene:
 
     def overlay(self, title, lines, accent):
         d = self.d
-        d.rectangle([0, 0, W, H], fill=(14,8,24,148))
+        d.rectangle([0, 0, W, H], fill=(14,8,24,133))
+        card_w, card_h = 1020, 196+len(lines)*38
+        card_x, card_y = W/2-card_w/2, H*0.34-132
+        d.rounded_rectangle([card_x, card_y, card_x+card_w, card_y+card_h], 18,
+                            fill=(20,12,38,196), outline=(255,210,62,153), width=2)
+        d.rounded_rectangle([card_x+7, card_y+7, card_x+card_w-7, card_y+card_h-7], 13,
+                            outline=(255,233,196,56), width=1)
+        kick = '—  E M B E R   C A N Y O N   ·   D U S K   M A I L   R U N  —'
+        f = font(17); tw = d.textlength(kick, font=f)
+        d.text((W/2-tw/2, card_y+22), kick, font=f, fill=P['hudCyan'])
         f = font(92, serif=True); tw = d.textlength(title, font=f)
-        d.text((W/2-tw/2, H*0.34-46), title, font=f, fill=accent)
+        d.text((W/2-tw/2, card_y+46), title, font=f, fill=accent)
+        rule_y = card_y+164
+        d.line([(W/2-330, rule_y), (W/2-26, rule_y)], fill=(255,210,62,191), width=2)
+        d.line([(W/2+26, rule_y), (W/2+330, rule_y)], fill=(255,210,62,191), width=2)
+        d.polygon([(W/2, rule_y-9), (W/2+11, rule_y), (W/2, rule_y+9), (W/2-11, rule_y)], fill=accent)
         for i, line in enumerate(lines):
             f2 = font(24, bold=False); tw = d.textlength(line, font=f2)
-            d.text((W/2-tw/2, H*0.34+44+i*38), line, font=f2, fill=P['hudText'])
+            d.text((W/2-tw/2, card_y+182+i*38), line, font=f2, fill=P['hudText'])
 
     def vignette(self):
         v = Image.new('L', (W, H), 0)

@@ -21,10 +21,15 @@ synthesised in code (Canvas 2D + WebAudio).
 
 ## The game
 
-- Pseudo-3D canyon with an S-curve centreline, parallax mountain ranges and
-  mesas, rock strata, god rays, a twinkling starfield, a sun-glittering
-  river, volumetric-feel clouds, lens flare, bird flocks and striped
-  hot-air balloons. Four named sectors (Sunset Narrows → Ember Abyss)
+- Pseudo-3D canyon with an S-curve centreline, five parallax mountain/mesa
+  layers with sunlit rims, banded rock strata, god rays fanning from a low
+  sun in the canyon notch, a twinkling starfield, a river with a sun-
+  reflection path, foam edges and sparkle glints, scattered rocks and scrub
+  on the floor, puffy layered clouds, lens flare, three bird flocks and
+  striped hot-air balloons with gore seams and burner flames. The plane
+  casts a floor shadow; open rings carry rotating tick marks; HUD panels
+  are double-ruled with segmented percentage bars, and title/delivery
+  screens sit on framed title cards. Four named sectors (Sunset Narrows → Ember Abyss)
   narrow and quicken each level, with a sector intro banner; dynamic
   crosswind gusts push the plane sideways and show on the wind gauge.
 - Eight rings per level, scored by centring and speed (dead-centre rings
